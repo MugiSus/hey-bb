@@ -15,7 +15,7 @@ const exec = promisify(execFile);
 const openWindowTimeout = 15_000;
 const callLeaseTime = 60_000;
 const desktopLauncher = "/usr/bin/bb";
-const wakePhrase = "hiya bb";
+const wakePhrase = "howdy bb";
 const keywordModel = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01";
 const keywordFiles = [
   "tokens.txt",
