@@ -1,0 +1,25 @@
+{
+  "name": "bb-plugin-wake-bb",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": ["bb-plugin"],
+  "engines": {
+    "bb": ">=0.51",
+    "bbPluginSdk": ">=0.6.216"
+  },
+  "bb": {
+    "name": "wake-bb",
+    "description": "Say ok bb to open Handsfree and talk until the next five-second pause.",
+    "branding": { "icon": "Mic" },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "dependencies": { "zod": "4.6.7" },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.216",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "sonner": "^1.7.4",
+    "typescript": "^5.7.0"
+  }
+}
