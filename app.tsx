@@ -54,7 +54,7 @@ async function receipt(wake: Wake, action: Action, fields: {
 }
 
 function playReadySound() {
-  const sound = new Audio(api + "/ready-sound.wav");
+  const sound = new Audio(api + "/ready-chime.wav");
   return new Promise<boolean>(resolve => {
     const timer = window.setTimeout(() => finish(false), 1_000);
     function finish(played: boolean) {

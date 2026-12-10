@@ -179,10 +179,10 @@ export default function activate(bb: BbPluginApi) {
     }
   }
 
-  bb.http.route("GET", "/ready-sound.wav", async () => {
-    const file = await readFile(await pluginFile("ready-sound.wav"));
+  bb.http.route("GET", "/ready-chime.wav", async () => {
+    const file = await readFile(await pluginFile("ready-chime.wav"));
     return new Response(new Uint8Array(file), {
-      headers: { "Content-Type": "audio/wav", "Cache-Control": "private, max-age=3600" },
+      headers: { "Content-Type": "audio/wav", "Cache-Control": "private, no-cache" },
     });
   });
 
