@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-wake-bb",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "keywords": ["bb-plugin"],
   "engines": {
@@ -9,7 +9,7 @@
   },
   "bb": {
     "name": "wake-bb",
-    "description": "Say ok bb to open Handsfree and talk until the next five-second pause.",
+    "description": "Say hiya bb to open Handsfree and talk until the next five-second pause.",
     "branding": { "icon": "Mic" },
     "server": "./server.ts",
     "app": "./app.tsx"

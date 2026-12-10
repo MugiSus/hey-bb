@@ -1,6 +1,6 @@
 # wake-bb
 
-Say **ok bb** (okay bee bee) to start Handsfree from any app on your Linux desktop. A short vibraphone chime plays when the call is ready. You have five seconds to start speaking after the chime, and another five seconds after each reply finishes. Start speaking within that window to keep the call going. After five seconds of silence at either point, wake-bb ends the Handsfree call and listens for **ok bb** again.
+Say **hiya bb** (high-yuh bee bee) to start Handsfree from any app on your Linux desktop. A short vibraphone chime plays when the call is ready. You have five seconds to start speaking after the chime, and another five seconds after each reply finishes. Start speaking within that window to keep the call going. After five seconds of silence at either point, wake-bb ends the Handsfree call and listens for **hiya bb** again.
 
 The wake-word detector runs locally on the bb server and uses the selected PipeWire or PulseAudio microphone. Handsfree uses its configured voice service once the call connects.
 

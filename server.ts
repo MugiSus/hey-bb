@@ -15,6 +15,7 @@ const exec = promisify(execFile);
 const openWindowTimeout = 15_000;
 const callLeaseTime = 60_000;
 const desktopLauncher = "/usr/bin/bb";
+const wakePhrase = "hiya bb";
 const keywordModel = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01";
 const keywordFiles = [
   "tokens.txt",
@@ -99,7 +100,7 @@ export default function activate(bb: BbPluginApi) {
     threshold: {
       type: "number",
       label: "Detection threshold",
-      description: "Lower values make ok bb easier to trigger.",
+      description: `Lower values make ${wakePhrase} easier to trigger.`,
       default: 0.1,
       experimental_schema: z.number().min(0).max(1),
     },
@@ -255,7 +256,7 @@ export default function activate(bb: BbPluginApi) {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
-            phase, enabled: values.enabled, phrase: "ok bb", threshold: values.threshold,
+            phase, enabled: values.enabled, phrase: wakePhrase, threshold: values.threshold,
             "desktop-host-id": values["desktop-host-id"],
             "speech-pause-ms": values["speech-pause-ms"],
             "idle-timeout-ms": values["idle-timeout-ms"],
@@ -336,7 +337,7 @@ export default function activate(bb: BbPluginApi) {
           if (event === "ready") phase = "listening";
           if (event === "wake") {
             if (session) return;
-            bb.log.info("Wake word detected: ok bb");
+            bb.log.info(`Wake word detected: ${wakePhrase}`);
             void offer(hostId, config["speech-pause-ms"], config["idle-timeout-ms"], signal).catch(error => {
               if (!signal.aborted) {
                 bb.log.warn("wake-bb could not open the desktop: " + String(error));
