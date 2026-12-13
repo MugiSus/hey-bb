@@ -41,7 +41,7 @@ function parseKeyword(text: string) {
 async function readAsset(name: string, path: string, expected?: string) {
   const data = await readFile(path);
   if (!data.length || (expected && createHash("sha256").update(data).digest("hex") !== expected)) {
-    throw new Error("Invalid wake-bb file " + name);
+    throw new Error("Invalid hey-bb file " + name);
   }
   return new Uint8Array(data);
 }

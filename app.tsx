@@ -25,10 +25,10 @@ function HandsfreeReceiver() {
 
   useEffect(() => {
     if (!hostId || selected !== "") return;
-    if (localStorage.getItem("wake-bb:setup-shown") && !enabled) return;
-    localStorage.setItem("wake-bb:setup-shown", "1");
+    if (localStorage.getItem("hey-bb:setup-shown") && !enabled) return;
+    localStorage.setItem("hey-bb:setup-shown", "1");
     toast("Set up “hey bb” on this desktop", {
-      id: "wake-bb:setup", duration: 20_000,
+      id: "hey-bb:setup", duration: 20_000,
       action: { label: "Set up", onClick: () => current.current.experimental_toSettings() },
     });
   }, [hostId, selected, enabled]);
@@ -36,7 +36,7 @@ function HandsfreeReceiver() {
   useEffect(() => {
     if (!enabled || !hostId || hostId !== selected) return;
     if (!navigator.locks || !navigator.mediaDevices) {
-      toast.error("Open wake-bb in a secure BB desktop window with microphone support.");
+      toast.error("Open hey-bb in a secure BB desktop window with microphone support.");
       return;
     }
     const controller = new AbortController();
@@ -57,7 +57,7 @@ function HandsfreeReceiver() {
       announce();
     }
     const restart = () => setRetry(value => value + 1);
-    void navigator.locks.request("wake-bb:microphone", { signal }, async () => {
+    void navigator.locks.request("hey-bb:microphone", { signal }, async () => {
       if (signal.aborted) return;
       channel.onmessage = ({ data }) => {
         if (data === "query") announce();
@@ -91,14 +91,14 @@ function HandsfreeReceiver() {
             navigator.mediaDevices.addEventListener("devicechange", restart, { once: true, signal });
           }
         }
-        toast.error("wake-bb · " + (error instanceof Error ? error.message : String(error)), {
-          id: "wake-bb:error", duration: 15_000,
+        toast.error("hey-bb · " + (error instanceof Error ? error.message : String(error)), {
+          id: "hey-bb:error", duration: 15_000,
           action: { label: "Settings", onClick: () => current.current.experimental_toSettings() },
         });
         await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
       }
     }).catch(error => {
-      if (!signal.aborted) console.warn("wake-bb microphone:", error);
+      if (!signal.aborted) console.warn("hey-bb microphone:", error);
     });
     return () => controller.abort();
   }, [enabled, hostId, selected, microphone, threshold, retry]);

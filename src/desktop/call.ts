@@ -95,7 +95,7 @@ export async function wake(hostId: string, navigate: BbNavigate, signal: AbortSi
     return;
   }
   const report = (action: Activity) => {
-    void receipt(event, action).catch(error => console.warn("wake-bb activity:", error));
+    void receipt(event, action).catch(error => console.warn("hey-bb activity:", error));
   };
   const call = startHandsfree(handsfree.start, {
     ...event,

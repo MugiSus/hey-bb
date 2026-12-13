@@ -1,7 +1,7 @@
 import type { Phase } from "../protocol";
 
-export const api = "/api/v1/plugins/wake-bb/http";
-export const setupChannel = "wake-bb:setup";
+export const api = "/api/v1/plugins/hey-bb/http";
+export const setupChannel = "hey-bb:setup";
 
 export function post(path: string, body: object, signal: AbortSignal = AbortSignal.timeout(5_000)) {
   return fetch(api + path, {

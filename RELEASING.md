@@ -1,4 +1,4 @@
-# Releasing wake-bb
+# Releasing hey-bb
 
 The version in `package.json` is authoritative. Keep `package-lock.json` in sync. Stable Git tags use `vX.Y.Z`. BB follows these tags for installations using a Git version range. GitHub Releases hosts a portable ZIP for manual installation.
 
@@ -11,7 +11,7 @@ npm ci --ignore-scripts
 npm run package:release
 ```
 
-The packaging command creates a fresh production install, builds it with BB and writes `release/wake-bb-X.Y.Z.zip` and `release/SHA256SUMS`. It does not change the version, contact the Git remote or publish a release. From the output directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. On Windows compare `Get-FileHash -Algorithm SHA256` with the digest.
+The packaging command creates a fresh production install, builds it with BB and writes `release/hey-bb-X.Y.Z.zip` and `release/SHA256SUMS`. It does not change the version, contact the Git remote or publish a release. From the output directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. On Windows compare `Get-FileHash -Algorithm SHA256` with the digest.
 
 ## Publish
 
@@ -25,7 +25,7 @@ The script checks the branch and remote, then runs `npm version`. The npm hooks 
 
 When the version files have already been committed for the first release, tag that reviewed commit directly instead of incrementing again. The tag must point at a commit on `main` whose version matches the tag.
 
-[The release workflow](https://github.com/MugiSus/wake-bb/actions/workflows/release.yml) builds the tagged source, verifies that both version files agree with the tag and creates the release with notes, a ZIP and its checksum. It uses the repository's built-in GitHub token. Repository visibility and marketplace enrollment are independent.
+[The release workflow](https://github.com/MugiSus/hey-bb/actions/workflows/release.yml) builds the tagged source, verifies that both version files agree with the tag and creates the release with notes, a ZIP and its checksum. It uses the repository's built-in GitHub token. Repository visibility and marketplace enrollment are independent.
 
 ## Recovery
 

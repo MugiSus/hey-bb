@@ -33,4 +33,4 @@ class WakeMicrophone extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("wake-bb-microphone", WakeMicrophone);
+registerProcessor("hey-bb-microphone", WakeMicrophone);

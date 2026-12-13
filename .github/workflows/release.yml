@@ -53,16 +53,16 @@ jobs:
         run: |
           version="${RELEASE_TAG#v}"
           {
-            echo "Install through BB to follow compatible updates. Enable **Automatically install patch releases** in wake-bb settings to apply patches while idle."
+            echo "Install through BB to follow compatible updates. Enable **Automatically install patch releases** in hey-bb settings to apply patches while idle."
             echo
             echo '```sh'
             echo "bb plugin install \"git:https://github.com/$GITHUB_REPOSITORY.git@^$version\""
             echo '```'
             echo
-            echo "For a local install, extract wake-bb-$version.zip and run \`bb plugin install ./wake-bb\` from its parent folder. Local installs update manually."
+            echo "For a local install, extract hey-bb-$version.zip and run \`bb plugin install ./hey-bb\` from its parent folder. Local installs update manually."
             echo
             echo "[日本語ガイド](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/README.ja.md)"
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$RELEASE_TAG" "release/wake-bb-$version.zip" release/SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "wake-bb $RELEASE_TAG" \
+          gh release create "$RELEASE_TAG" "release/hey-bb-$version.zip" release/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "hey-bb $RELEASE_TAG" \
             --generate-notes --notes-file "$RUNNER_TEMP/notes.md"

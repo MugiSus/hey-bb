@@ -27,12 +27,12 @@ function collect(root, relative) {
     if (name === "dist" || name === "node_modules/zod/src" || name === "node_modules/.bin" ||
         name === "node_modules/.package-lock.json") continue;
     if (entry.isDirectory()) collect(root, name);
-    else if (entry.isFile()) files["wake-bb/" + name] = readFileSync(join(root, name));
+    else if (entry.isFile()) files["hey-bb/" + name] = readFileSync(join(root, name));
     else throw new Error("Unsupported release entry " + name);
   }
 }
 
-const stage = mkdtempSync(join(tmpdir(), "wake-bb-release-"));
+const stage = mkdtempSync(join(tmpdir(), "hey-bb-release-"));
 try {
   // Package a fresh production install. Never copy local credentials or the developer's node_modules.
   for (const name of [
@@ -47,7 +47,7 @@ try {
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }
-const filename = "wake-bb-" + version + ".zip";
+const filename = "hey-bb-" + version + ".zip";
 const zip = zipSync(files, { level: 6, mtime: new Date(1980, 0, 1) });
 const digest = createHash("sha256").update(zip).digest("hex");
 mkdirSync("release", { recursive: true });

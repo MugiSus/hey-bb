@@ -9,7 +9,7 @@ export async function desktopId() {
   if (!desktop) return;
   const target = await desktop.browser?.getTarget?.().catch(() => null);
   if (target?.hostId) return target.hostId;
-  const key = "wake-bb:desktop-id";
+  const key = "hey-bb:desktop-id";
   const id = localStorage.getItem(key) ?? crypto.randomUUID();
   localStorage.setItem(key, id);
   return id;
@@ -79,15 +79,15 @@ export async function listen({ microphone, threshold, signal, onPhase, onWake }:
     cue.load();
     function playCue() {
       cue.currentTime = 0;
-      void cue.play().catch(error => console.warn("wake-bb recognition sound:", error));
+      void cue.play().catch(error => console.warn("hey-bb recognition sound:", error));
     }
     await context.audioWorklet.addModule(api + "/microphone.js");
     signal.throwIfAborted();
-    const node = new AudioWorkletNode(context, "wake-bb-microphone", {
+    const node = new AudioWorkletNode(context, "hey-bb-microphone", {
       channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1],
     });
     const source = context.createMediaStreamSource(stream);
-    const detector = worker = new Worker(api + "/detector.js", { type: "module", name: "wake-bb" });
+    const detector = worker = new Worker(api + "/detector.js", { type: "module", name: "hey-bb" });
     detector.onerror = event => fail(new Error(event.message || "Could not load the wake detector"));
     node.onprocessorerror = () => fail(new Error("Microphone processing stopped"));
     stream.getAudioTracks()[0].onended = () => fail(new Error("Microphone disconnected"));
@@ -101,7 +101,7 @@ export async function listen({ microphone, threshold, signal, onPhase, onWake }:
       } else if (data === "wake") {
         onPhase("paused");
         source.disconnect();
-        void onWake(playCue).catch(error => console.warn("wake-bb → Handsfree:", error)).finally(() => {
+        void onWake(playCue).catch(error => console.warn("hey-bb → Handsfree:", error)).finally(() => {
           if (signal.aborted || !stream?.active) return;
           detector.postMessage("resume");
           source.connect(node);

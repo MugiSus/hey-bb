@@ -120,7 +120,7 @@ export default async function activate(bb: BbPluginApi) {
   });
 
   bb.cli.register({
-    name: "wake-bb",
+    name: "hey-bb",
     summary: "Inspect wake detection, desktop capabilities and bundled files",
     async run(args) {
       if (args.length === 1 && args[0] === "updates") {
@@ -158,10 +158,10 @@ export default async function activate(bb: BbPluginApi) {
         };
       }
       if (args.length !== 1 || args[0] !== "prepare") {
-        return { exitCode: 1, stderr: "Usage: bb wake-bb status | devices | prepare | updates" };
+        return { exitCode: 1, stderr: "Usage: bb hey-bb status | devices | prepare | updates" };
       }
       await assets.verify();
-      return { exitCode: 0, stdout: "wake-bb runtime and model files are ready" };
+      return { exitCode: 0, stdout: "hey-bb runtime and model files are ready" };
     },
   });
 }

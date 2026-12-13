@@ -98,7 +98,7 @@ export function ReleaseSettings() {
       : channel.kind === "unknown" ? "Could not read the installation source."
       : (channel.kind === "local" ? "Local folder or ZIP." : "Fixed or custom source.") +
         " Automatic updates are inactive. Use the official Git version range for automatic patch releases."}</p>
-    <a href="https://github.com/MugiSus/wake-bb/releases" target="_blank" rel="noreferrer" className="underline">
+    <a href="https://github.com/MugiSus/hey-bb/releases" target="_blank" rel="noreferrer" className="underline">
       GitHub Releases
     </a>
   </div>;
@@ -146,7 +146,7 @@ export function DesktopSetup() {
     setError("");
     try {
       if (running) {
-        await sdk.plugins.updateSettings({ pluginId: "wake-bb", values: { enabled: false } });
+        await sdk.plugins.updateSettings({ pluginId: "hey-bb", values: { enabled: false } });
         setPhase(undefined);
         return;
       }
@@ -162,7 +162,7 @@ export function DesktopSetup() {
       } else {
         const moving = values?.["desktop-host-id"] && values["desktop-host-id"] !== id;
         await sdk.plugins.updateSettings({
-          pluginId: "wake-bb", values: { "desktop-host-id": id, enabled: true, ...(moving ? { microphone: "" } : {}) },
+          pluginId: "hey-bb", values: { "desktop-host-id": id, enabled: true, ...(moving ? { microphone: "" } : {}) },
         });
       }
     } catch (e) {
@@ -188,7 +188,7 @@ export function DesktopSetup() {
             value={String(values.microphone || "")}
             onChange={event => {
               setError("");
-              void sdk.plugins.updateSettings({ pluginId: "wake-bb", values: { microphone: event.target.value } })
+              void sdk.plugins.updateSettings({ pluginId: "hey-bb", values: { microphone: event.target.value } })
                 .catch(error => setError(error.message));
             }}>
             <option value="">System default</option>

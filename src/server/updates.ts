@@ -1,8 +1,8 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { handsfreeBusy } from "./handsfree";
 
-const pluginId = "wake-bb";
-const official = /^git:https:\/\/github\.com\/mugisus\/wake-bb(?:\.git)?@/i;
+const pluginId = "hey-bb";
+const official = /^git:https:\/\/github\.com\/mugisus\/hey-bb(?:\.git)?@/i;
 const stableTag = /^v(\d+)\.(\d+)\.(\d+)$/;
 
 async function releaseChannel(bb: BbPluginApi) {
@@ -47,9 +47,9 @@ export function registerUpdates(bb: BbPluginApi, enabled: () => Promise<boolean>
     applying = true;
     try {
       await bb.storage.kv.set("last-update-attempt", { commit: version, at: Date.now() });
-      bb.log.info("Updating wake-bb from " + channel.tag + " to v" + label);
+      bb.log.info("Updating hey-bb from " + channel.tag + " to v" + label);
       const result = await bb.sdk.plugins.applyUpdate({ pluginId, expectedVersion: version });
-      if (result.outcome === "rolled-back") bb.log.warn("BB rolled back the wake-bb update");
+      if (result.outcome === "rolled-back") bb.log.warn("BB rolled back the hey-bb update");
     } finally {
       applying = false;
     }
