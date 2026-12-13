@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSdk, useSettings } from "@get-bb/plugin-sdk/app";
-import type { Phase, PromptSettings } from "../protocol";
-import { api, post, setupChannel } from "./api";
+import type { Phase } from "../protocol";
+import { api, setupChannel } from "./api";
 import { desktopId } from "./listener";
 
 const handsfreeSource = "git:https://github.com/swairshah/bb-handsfree.git@a1cf21c64a0a27e4046d7d67f0af4d12ec33055a";
@@ -37,47 +37,39 @@ export function useDesktop() {
   return id;
 }
 
-export function WakePromptSettings() {
-  const [saved, setSaved] = useState<PromptSettings>();
-  const [draft, setDraft] = useState<PromptSettings>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+// BB 0.51 renders settings.define rows with accessible labels but exposes no
+// descriptor for numeric steps or conditional visibility. Use the prompt and
+// switch to find this plugin's own Configuration group, including after remounts.
+function useConfigurationInputs() {
   useEffect(() => {
-    const controller = new AbortController();
-    void fetch(api + "/prompt", { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw new Error("Could not load prompt settings.");
-      const settings: PromptSettings = await response.json();
-      setSaved(settings);
-      setDraft(settings);
-    }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
-    return () => controller.abort();
-  }, []);
-  if (!draft || !saved) return <p role="status">{error || "Loading…"}</p>;
-  const changed = draft.inherit !== saved.inherit || draft.text !== saved.text;
-  async function save(settings: PromptSettings) {
-    setBusy(true);
-    setError("");
-    try {
-      const response = await post("/prompt", settings);
-      if (!response.ok) throw new Error("Could not save prompt settings.");
-      setSaved(settings);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+    function sync() {
+      for (const prompt of document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Prompt for wake-started calls"]')) {
+        let row = prompt.parentElement;
+        while (row?.parentElement) {
+          const group = row.parentElement;
+          const control = group.querySelector('[role="switch"][aria-label="Use Handsfree prompt"]');
+          if (control) {
+            const steps = [
+              ["Detection threshold", "0.01"],
+              ["Pause before replying (ms)", "500"],
+              ["Wait for speech (ms)", "500"],
+            ];
+            for (const [label, step] of steps) {
+              const input = group.querySelector<HTMLInputElement>(`input[type="number"][aria-label="${label}"]`);
+              if (input) input.step = step;
+            }
+            row.style.display = control.getAttribute("aria-checked") === "true" ? "none" : "";
+            break;
+          }
+          row = group;
+        }
+      }
     }
-  }
-  return <fieldset disabled={busy} className="flex flex-col items-start gap-2 text-sm">
-    <label><input type="checkbox" role="switch" checked={draft.inherit}
-      onChange={e => setDraft({ ...draft, inherit: e.target.checked })} /> Use Handsfree prompt</label>
-    {!draft.inherit && <label className="w-full">Prompt for wake-started calls
-      <textarea className="block w-full rounded-md border bg-background p-2" rows={5}
-        maxLength={20000} value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} />
-    </label>}
-    <button type="button" className="rounded-md border px-3 py-1 disabled:opacity-50"
-      disabled={!changed || (!draft.inherit && !draft.text.trim())} onClick={() => void save(draft)}>Save</button>
-    {error && <p role="alert">{error}</p>}
-  </fieldset>;
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-checked"] });
+    return () => observer.disconnect();
+  }, []);
 }
 
 export function ReleaseSettings() {
@@ -105,6 +97,7 @@ export function ReleaseSettings() {
 }
 
 export function DesktopSetup() {
+  useConfigurationInputs();
   const id = useDesktop();
   const { values } = useSettings();
   const sdk = useSdk();

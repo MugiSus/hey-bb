@@ -3,8 +3,6 @@ export const phases = ["starting", "listening", "paused", "blocked", "unavailabl
 export type Phase = typeof phases[number];
 export const startupMs = 15_000;
 
-export type PromptSettings = { inherit: boolean; text: string };
-
 export type Wake = {
   id: string;
   hostId: string;

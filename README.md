@@ -28,7 +28,7 @@ Hey BB processes the wake word on your desktop. It doesn't save recordings or tr
 
 ## Settings and troubleshooting
 
-Wake-started calls use your Handsfree prompt by default. For a different prompt, open **Hey BB → Wake prompt**, turn off **Use Handsfree prompt**, enter your instructions and choose **Save**. They apply to the next wake-started call.
+Wake-started calls use your Handsfree prompt by default. For a different prompt, open **Hey BB → Configuration**, turn off **Use Handsfree prompt**, enter your instructions and leave the field to save. They apply to the next wake-started call.
 
 Use **Wake microphone** to choose an input. If “hey bb” rarely works, lower **Detection threshold**. Raise it if calls start by accident. You can also adjust how long Handsfree waits for a reply.
 

@@ -58,23 +58,25 @@ export default async function activate(bb: BbPluginApi) {
       type: "boolean", label: "Hang up on goodbye", default: true,
       description: "End a wake-started call when you say goodbye.",
     },
+    "use-handsfree-prompt": {
+      type: "boolean", label: "Use Handsfree prompt", default: true,
+    },
+    "wake-prompt": {
+      type: "string", label: "Prompt for wake-started calls", default: "",
+      experimental_multiline: true, experimental_schema: z.string().max(20_000),
+      description: "Leave blank to use the Handsfree prompt.",
+    },
     "auto-update": {
       type: "boolean", label: "Automatically install patch releases", default: false,
       description: "For official Git version ranges only. BB installs compatible updates while idle. Updates run with full plugin access.",
     },
   });
 
-  const promptSchema = z.object({ inherit: z.boolean(), text: z.string().max(20_000) })
-    .refine(value => value.inherit || value.text.trim().length > 0);
-  const readPrompt = async () =>
-    await bb.storage.kv.get<z.infer<typeof promptSchema>>("wake-prompt") ?? { inherit: true, text: "" };
-  bb.http.route("GET", "/prompt", async context => context.json(await readPrompt(), 200, { "Cache-Control": "no-store" }));
-  bb.http.route("POST", "/prompt", async context => {
-    const result = promptSchema.safeParse(await context.req.json().catch(() => null));
-    if (!result.success) return context.text("Enter a prompt of up to 20,000 characters.", 400);
-    await bb.storage.kv.set("wake-prompt", result.data);
-    return context.json({ ok: true });
-  });
+  const legacyPrompt = await bb.storage.kv.get<{ inherit: boolean; text: string }>("wake-prompt");
+  if (legacyPrompt) {
+    await settings.experimental_set({ "use-handsfree-prompt": legacyPrompt.inherit, "wake-prompt": legacyPrompt.text });
+    await bb.storage.kv.delete("wake-prompt");
+  }
 
   let listener: { hostId: string; phase: string; seenAt: number } | undefined;
   registerCompanion(bb);
@@ -83,9 +85,8 @@ export default async function activate(bb: BbPluginApi) {
     async getWake(hostId) {
       const config = await settings.get();
       if (!config.enabled || config["desktop-host-id"] !== hostId) return;
-      const prompt = await readPrompt();
       return {
-        ...(prompt.inherit ? {} : { instructions: prompt.text }),
+        ...(!config["use-handsfree-prompt"] && config["wake-prompt"].trim() ? { instructions: config["wake-prompt"] } : {}),
         speechPauseMs: config["speech-pause-ms"],
         idleTimeoutMs: config["idle-timeout-ms"],
         confirmFarewell: config["confirm-farewell"],
