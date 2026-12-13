@@ -1,5 +1,5 @@
 import { startupMs, type Activity, type StopReason, type Wake } from "../protocol";
-import { createFarewell } from "./farewell";
+import { isSpokenFarewell } from "./farewell";
 
 type SessionEvent = {
   type: string;
@@ -68,7 +68,7 @@ function speechPause(channel: RTCDataChannel, options: StartOptions, signal: Abo
 }
 
 function watchConversation(channel: RTCDataChannel, options: StartOptions, signal: AbortSignal) {
-  type IdleReason = Exclude<StopReason, "confirmed-end">;
+  type IdleReason = Exclude<StopReason, "spoken-farewell">;
   const configurePause = speechPause(channel, options, signal);
   let currentItem: string | undefined;
   let answered = false;
@@ -84,16 +84,12 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
     silence = { reason, deadline: performance.now() + options.idleTimeoutMs };
   }
 
-  const farewell = options.confirmFarewell
-    ? createFarewell(signal, options.report, () => {
-        if (!userSpeaking && !playingId && silence) startSilence("follow-up-silence");
-      }) : undefined;
+  let farewellDetected = false;
 
   function finishReply() {
     finalAudioId = undefined;
     startSilence("follow-up-silence");
     options.report("reply-finished");
-    farewell?.ask();
   }
 
   channel.addEventListener("open", () => {
@@ -111,7 +107,6 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
         userSpeaking = true;
         currentItem = event.item_id;
         answered = false;
-        farewell?.speechStarted(currentItem);
         silence = undefined;
         finalAudioId = undefined;
         userTurn += 1;
@@ -121,11 +116,10 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
         break;
       case "conversation.item.input_audio_transcription.completed":
         // Transcription can arrive after playback or after a newer turn.
-        if (!farewell || answered || !currentItem || event.item_id !== currentItem ||
+        if (!options.confirmFarewell || answered || !currentItem || event.item_id !== currentItem ||
             typeof event.transcript !== "string") break;
         answered = true;
-        farewell.transcript(currentItem, event.transcript);
-        if (!userSpeaking && !playingId && silence?.reason === "follow-up-silence") farewell.ask();
+        if (isSpokenFarewell(event.transcript)) farewellDetected = true;
         break;
       case "response.created":
         response = event.response?.id && !userSpeaking ? { id: event.response.id, turn: userTurn } : undefined;
@@ -162,8 +156,7 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
   }, { signal });
 
   return (): StopReason | undefined => {
-    if (farewell?.accepted) return "confirmed-end";
-    if (farewell?.waiting) return;
+    if (farewellDetected) return "spoken-farewell";
     if (!userSpeaking && !playingId && silence && performance.now() >= silence.deadline) return silence.reason;
   };
 }

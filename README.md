@@ -20,7 +20,7 @@ For a manual install, download the plugin ZIP and checksum from [Releases](https
 
 Say “hey bb”. You'll hear a click when wake-bb recognizes you. Start speaking once Handsfree connects. By default, you have five seconds to speak at the start of a call and after each reply. If you stay quiet, the call ends and wake-bb listens for you again.
 
-You can hang up with the Handsfree stop button. Saying “goodbye” also brings up a confirmation. Choose **Stop listening** in wake-bb settings to turn off the wake microphone.
+You can hang up with the Handsfree stop button. You can also say “goodbye” to end the call. Choose **Stop listening** in wake-bb settings to turn off the wake microphone.
 
 Wake-bb processes the wake word on your desktop. It doesn't save recordings or transcripts. During a call, Handsfree sends audio to OpenAI.
 

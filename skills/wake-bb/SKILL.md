@@ -9,6 +9,6 @@ Use `bb wake-bb status` to check the listener. `bb wake-bb devices` lists deskto
 
 Standby detection runs on the selected desktop. The desktop plays a cue when it recognizes the wake word. By default the user has five seconds to speak after Handsfree connects and after each reply. The three-second pause before a reply is separate. Use the Handsfree stop button to end a call, and **Stop listening** or `bb plugin config wake-bb set enabled false` to release the wake microphone.
 
-With `confirm-farewell` enabled, a standalone goodbye or thank you can prompt for confirmation after a reply. Only a separate “end call” or “終了” utterance or the End button confirms it. The prompt pauses idle detection for up to ten seconds. Other speech cancels it. Manual Handsfree calls are independent.
+With `confirm-farewell` enabled, saying “goodbye” or “じゃあね” ends a wake-started call. Manual Handsfree calls are independent.
 
 `bb wake-bb updates` reports the release channel and whether automatic updates are effective. Users who installed an official Git version range can opt in to idle-time patch updates. Keep local source and ZIP installations under manual control. Removing a plugin deletes its settings and stored files.

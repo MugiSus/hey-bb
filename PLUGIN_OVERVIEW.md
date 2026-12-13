@@ -2,7 +2,7 @@
 
 Keep a BB Desktop window open and say **“hey bb”** (“hey bee bee”) while you work in any app. Once Handsfree connects, you have five seconds to start speaking. After each reply, speak again to continue or let that window pass to end the call. You can also stop it with Handsfree's stop button.
 
-Say **“goodbye”** on its own to bring up a confirmation. Say **“end call”** to hang up, or keep talking to dismiss it. If you do not answer within ten seconds, the usual idle countdown starts again.
+Say “goodbye” or “end call” to hang up.
 
 ## Choose one desktop
 

@@ -16,7 +16,7 @@ const receipt = z.object({
 const stopMessages: Record<StopReason, string> = {
   "initial-silence": "stop requested after initial silence",
   "follow-up-silence": "stop requested after follow-up silence",
-  "confirmed-end": "stop requested after explicit confirmation",
+  "spoken-farewell": "stop requested after a spoken farewell",
 };
 
 function isStop(action: string): action is StopReason {
@@ -29,9 +29,6 @@ function logActivity(bb: BbPluginApi, wake: Wake, activity: Activity) {
     "speech-pause-unavailable": "speech pause update was not confirmed",
     "reply-finished": "reply finished, waiting " + wake.idleTimeoutMs + " ms for a follow-up",
     "follow-up-detected": "follow-up detected, continuing the call",
-    "end-prompt": "waiting for end confirmation",
-    "end-cancelled": "end cancelled",
-    "end-timeout": "confirmation expired, resuming idle timer",
   };
   const message = "Handsfree: " + messages[activity];
   if (activity === "speech-pause-unavailable") bb.log.warn(message);
@@ -115,7 +112,7 @@ export function registerCalls(bb: BbPluginApi, options: Options) {
       logActivity(bb, target.wake, action);
       return context.json({ ok: true });
     }
-    if (action === "confirmed-end" && !target.wake.confirmFarewell) return context.text("Confirmation disabled", 409);
+    if (action === "spoken-farewell" && !target.wake.confirmFarewell) return context.text("Spoken farewells disabled", 409);
 
     renew(target, leaseMs);
     const state = await readHandsfreeCall(bb, call);

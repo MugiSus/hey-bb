@@ -55,8 +55,8 @@ export default async function activate(bb: BbPluginApi) {
       experimental_schema: z.number().int().positive(),
     },
     "confirm-farewell": {
-      type: "boolean", label: "Confirm spoken goodbyes", default: true,
-      description: "Ask before ending a wake-started call after a standalone goodbye or thank you. The idle timer works independently.",
+      type: "boolean", label: "Hang up on goodbye", default: true,
+      description: "End a wake-started call when you say goodbye.",
     },
     "auto-update": {
       type: "boolean", label: "Automatically install patch releases", default: false,
