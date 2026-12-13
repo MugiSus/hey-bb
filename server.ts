@@ -1,3 +1,4 @@
+import { labels } from "./src/setting-labels";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -30,26 +31,26 @@ export default async function activate(bb: BbPluginApi) {
       description: "Set automatically when you choose this desktop below.",
     },
     microphone: {
-      type: "string", label: "Microphone", default: "",
-      description: "Leave blank for the system default, or enter the device name shown by this desktop.",
+      type: "string", label: labels.microphone, default: "",
+      description: "Leave blank for the system default, or choose an available input on the listening desktop.",
     },
     threshold: {
       type: "number",
-      label: "Detection threshold",
+      label: labels.threshold,
       description: `Lower values make ${assets.phrase} easier to trigger.`,
       default: 0.1,
       experimental_schema: z.number().min(0).max(1),
     },
     "speech-pause-ms": {
       type: "number",
-      label: "Pause before replying (ms)",
+      label: labels.pause,
       description: "Time Handsfree waits after your speech pauses during a wake-started call.",
       default: 3_000,
       experimental_schema: z.number().int().nonnegative(),
     },
     "idle-timeout-ms": {
       type: "number",
-      label: "Wait for speech (ms)",
+      label: labels.idle,
       description: "Time to wait for a first request or a follow-up before closing Handsfree.",
       default: 5_000,
       experimental_schema: z.number().int().positive(),
@@ -59,10 +60,10 @@ export default async function activate(bb: BbPluginApi) {
       description: "End a wake-started call when you say goodbye.",
     },
     "use-handsfree-prompt": {
-      type: "boolean", label: "Use Handsfree prompt", default: true,
+      type: "boolean", label: labels.inherit, default: true,
     },
     "wake-prompt": {
-      type: "string", label: "Prompt for wake-started calls", default: "",
+      type: "string", label: labels.prompt, default: "",
       experimental_multiline: true, experimental_schema: z.string().max(20_000),
       description: "Leave blank to use the Handsfree prompt.",
     },

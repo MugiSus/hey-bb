@@ -5,7 +5,7 @@ import type { Phase } from "./src/protocol";
 import { post, reportPhase, setupChannel } from "./src/desktop/api";
 import { wake } from "./src/desktop/call";
 import { desktopFeatures, listen } from "./src/desktop/listener";
-import { checkHandsfree, DesktopSetup, ReleaseSettings, useDesktop } from "./src/desktop/setup";
+import { checkHandsfree, DesktopSetup, useDesktop } from "./src/desktop/setup";
 
 function HandsfreeReceiver() {
   const navigate = useBbNavigate();
@@ -108,5 +108,4 @@ function HandsfreeReceiver() {
 export default definePluginApp(app => {
   app.slots.experimental_appOverlay({ id: "handsfree-receiver", component: HandsfreeReceiver });
   app.slots.settingsSection({ id: "desktop", title: "Voice activation", component: DesktopSetup });
-  app.slots.settingsSection({ id: "releases", title: "Release channel", component: ReleaseSettings });
 });

@@ -22,15 +22,15 @@ If you have the older `wake-bb` plugin, disable it before enabling `hey-bb`. BB 
 
 Say “hey bb”. You'll hear a click when hey-bb recognizes you. Start speaking once Handsfree connects. By default, you have five seconds to speak at the start of a call and after each reply. If you stay quiet, the call ends and hey-bb listens for you again.
 
-You can hang up with the Handsfree stop button. You can also say “goodbye” to end the call. Choose **Stop listening** in hey-bb settings to turn off the wake microphone.
+You can hang up with the Handsfree stop button. You can also say “goodbye” to end the call. Turn off **Listen for the wake word** in hey-bb settings to turn off the wake microphone.
 
-Hey BB processes the wake word on your desktop. It doesn't save recordings or transcripts. During a call, Handsfree sends audio to OpenAI.
+Hey BB processes the wake word on your desktop. It doesn't save recordings or transcripts. During a call, Handsfree sends audio to OpenAI. To identify the call it started, Hey BB reads Handsfree session records, which can include conversation text.
 
 ## Settings and troubleshooting
 
 Wake-started calls use your Handsfree prompt by default. For a different prompt, open **Hey BB → Configuration**, turn off **Use Handsfree prompt**, enter your instructions and leave the field to save. They apply to the next wake-started call.
 
-Use **Wake microphone** to choose an input. If “hey bb” rarely works, lower **Detection threshold**. Raise it if calls start by accident. You can also adjust how long Handsfree waits for a reply.
+Use **Microphone** to choose an input. If “hey bb” rarely works, lower **Detection threshold**. Raise it if calls start by accident. You can also adjust how long Handsfree waits for a reply.
 
 Run `bb hey-bb status` to see whether the desktop is listening. If microphone access is blocked, allow BB to use the microphone in your OS settings and choose **Retry**. If recognition works but the call doesn't start, try starting Handsfree from a full-size BB composer.
 

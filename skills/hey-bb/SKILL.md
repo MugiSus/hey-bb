@@ -7,7 +7,7 @@ Open **Settings → Installed plugins → hey-bb → Voice activation** on the d
 
 Use `bb hey-bb status` to check the listener. `bb hey-bb devices` lists desktops that respond and the APIs they expose without opening microphones. `bb hey-bb prepare` verifies bundled files and downloads nothing. Check `bb plugin logs hey-bb` for activation, reply and stop events.
 
-Standby detection runs on the selected desktop. The desktop plays a cue when it recognizes the wake word. By default the user has five seconds to speak after Handsfree connects and after each reply. The three-second pause before a reply is separate. Use the Handsfree stop button to end a call, and **Stop listening** or `bb plugin config hey-bb set enabled false` to release the wake microphone.
+Standby detection runs on the selected desktop. The desktop plays a cue when it recognizes the wake word. By default the user has five seconds to speak after Handsfree connects and after each reply. The three-second pause before a reply is separate. Use the Handsfree stop button to end a call, and turn off **Listen for the wake word** or use `bb plugin config hey-bb set enabled false` to release the wake microphone.
 
 With `confirm-farewell` enabled, saying “goodbye” or “じゃあね” ends a wake-started call. Manual Handsfree calls are independent.
 

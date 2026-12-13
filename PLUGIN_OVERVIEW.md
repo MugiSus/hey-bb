@@ -12,4 +12,4 @@ The detector uses the default input. In settings you can change the microphone, 
 
 ## Where audio goes
 
-The desktop processes standby audio locally using a bundled keyword model. A detection can start a call, including an accidental detection. Handsfree sends call audio to OpenAI. Use **Stop listening** to release the wake microphone. Voice activation needs an open desktop window.
+The desktop processes standby audio locally using a bundled keyword model. A detection can start a call, including an accidental detection. Handsfree sends call audio to OpenAI. Turn off **Listen for the wake word** to release the wake microphone. Voice activation needs an open desktop window.

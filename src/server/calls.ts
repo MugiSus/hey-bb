@@ -117,21 +117,24 @@ export function registerCalls(bb: BbPluginApi, options: Options) {
     if (action === "spoken-farewell" && !target.wake.confirmFarewell) return context.text("Spoken farewells disabled", 409);
 
     renew(target, leaseMs);
-    const state = await readHandsfreeCall(bb, call);
-    if (session !== target) return context.text("Wake event expired", 409);
-    if (state.stopped || (!state.live && Date.now() - call.requestedAt >= startupMs)) {
-      finish();
-      return context.json({ active: false });
-    }
-    if (state.live && call.nonce) {
-      if (!call.connected) bb.log.info("Handsfree: connected");
-      call.connected = true;
-      if (action !== "observe") {
-        await stopHandsfree(bb, call.nonce);
-        bb.log.info("Handsfree: " + stopMessages[action]);
-        if (session === target) finish();
+    if (!call.connected || action === "observe") {
+      const state = await readHandsfreeCall(bb, call);
+      if (session !== target) return context.text("Wake event expired", 409);
+      if (state.stopped || (!state.live && Date.now() - call.requestedAt >= startupMs)) {
+        finish();
         return context.json({ active: false });
       }
+      if (state.live && call.nonce && !call.connected) {
+        bb.log.info("Handsfree: connected");
+        call.connected = true;
+      }
+    }
+    // The nonce identifies only this call, even if Handsfree has since closed it.
+    if (call.connected && call.nonce && action !== "observe") {
+      await stopHandsfree(bb, call.nonce);
+      bb.log.info("Handsfree: " + stopMessages[action]);
+      if (session === target) finish();
+      return context.json({ active: false });
     }
     return context.json({ active: true, connected: Boolean(call.connected) });
   });
