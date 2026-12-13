@@ -5,7 +5,6 @@ type SessionEvent = {
   type: string;
   response_id?: string;
   item_id?: string;
-  transcript?: string;
   name?: string;
   call_id?: string;
   response?: {
@@ -74,7 +73,6 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
   type IdleReason = Exclude<StopReason, "spoken-farewell">;
   const configurePause = speechPause(channel, options, signal);
   let currentItem: string | undefined;
-  let shortUtterance = false;
   let modelEndIntent = false;
   let toolUpdate: string | undefined;
   let silence: { reason: IdleReason; deadline: number } | undefined;
@@ -88,8 +86,6 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
   function startSilence(reason: IdleReason) {
     silence = { reason, deadline: performance.now() + options.idleTimeoutMs };
   }
-
-
 
   function finishReply() {
     finalAudioId = undefined;
@@ -138,7 +134,6 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
         if (silence?.reason === "follow-up-silence") options.report("follow-up-detected");
         userSpeaking = true;
         currentItem = event.item_id;
-        shortUtterance = false;
         modelEndIntent = false;
         silence = undefined;
         finalAudioId = undefined;
@@ -146,13 +141,6 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
         break;
       case "input_audio_buffer.speech_stopped":
         if (!event.item_id || !currentItem || event.item_id === currentItem) userSpeaking = false;
-        break;
-      case "conversation.item.input_audio_transcription.completed":
-        // Transcription can arrive after playback or after a newer turn.
-        if (currentItem && event.item_id === currentItem && typeof event.transcript === "string") {
-          const text = event.transcript.trim();
-          shortUtterance = text.length > 0 && [...text].length <= 160 && !/[?？]/u.test(text);
-        }
         break;
       case "response.created":
         response = event.response?.id && !userSpeaking ? { id: event.response.id, turn: userTurn } : undefined;
@@ -195,7 +183,7 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
   }, { capture: true, signal });
 
   return (): StopReason | undefined => {
-    if (modelEndIntent && shortUtterance && !userSpeaking) return "spoken-farewell";
+    if (modelEndIntent && !userSpeaking) return "spoken-farewell";
     if (!userSpeaking && !playingId && silence && performance.now() >= silence.deadline) return silence.reason;
   };
 }
