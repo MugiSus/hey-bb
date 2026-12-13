@@ -1,9 +1,15 @@
-// Match the user's whole utterance so discussing a farewell does not hang up.
-export function isSpokenFarewell(transcript: string) {
-  const text = transcript.normalize("NFKC").toLowerCase().trim()
-    .replace(/[\s、,。.!！]+$/u, "").replace(/\s+/gu, " ");
-  const japanese = text.replace(/\s/g, "").replace(/^(?:どうも)?ありがとう(?:ございました)?[、,。]*/u, "");
-  return /^(?:(?:それじゃ(?:あ)?|じゃあ?)[、,。]*)?(?:ばいばい|バイバイ|じゃあ?ね|じゃあ?な|またね|また今度ね|さよ(?:う)?なら)[ー〜~]*$/u.test(japanese) ||
-    /^(?:はい[、,]?)?(?:終了|終了して|通話(?:を)?終了(?:して)?|通話を切って)$/u.test(text.replace(/\s/g, "")) ||
-    /^(?:(?:thanks|thank you)[,.! ]+)?(?:bye(?:[- ]bye)?|goodbye|see you(?: later)?|talk to you later|end (?:the )?call|hang up)$/u.test(text);
+export const hangupTool = {
+  type: "function",
+  name: "wake_bb_end_current_call",
+  description: "End this voice call when the latest speaker clearly intends to leave now. Use the preceding conversation to interpret the whole turn, including informal, repeated or indirect farewells in any language. Never use for examples, quoted speech, roleplay, questions about hangup, thanks alone, or a request that still needs an answer. If unsure, continue the conversation.",
+  parameters: {
+    type: "object",
+    properties: { certainty: { type: "string", enum: ["clear", "uncertain"] } },
+    required: ["certainty"], additionalProperties: false,
+  },
+};
+
+export function clearEndIntent(args?: string) {
+  try { return JSON.parse(args ?? "")?.certainty === "clear"; }
+  catch { return false; }
 }

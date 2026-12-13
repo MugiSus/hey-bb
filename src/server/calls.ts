@@ -27,6 +27,8 @@ function logActivity(bb: BbPluginApi, wake: Wake, activity: Activity) {
   const messages: Record<Activity, string> = {
     "speech-pause-applied": "speech pause set to " + wake.speechPauseMs + " ms",
     "speech-pause-unavailable": "speech pause update was not confirmed",
+    "farewell-enabled": "contextual hangup available",
+    "farewell-unavailable": "contextual hangup setup failed",
     "reply-finished": "reply finished, waiting " + wake.idleTimeoutMs + " ms for a follow-up",
     "follow-up-detected": "follow-up detected, continuing the call",
   };

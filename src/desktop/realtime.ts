@@ -1,18 +1,21 @@
 import { startupMs, type Activity, type StopReason, type Wake } from "../protocol";
-import { isSpokenFarewell } from "./farewell";
+import { clearEndIntent, hangupTool } from "./farewell";
 
 type SessionEvent = {
   type: string;
   response_id?: string;
   item_id?: string;
   transcript?: string;
+  name?: string;
+  call_id?: string;
   response?: {
     id?: string;
     status?: string;
-    output?: { type: string; content?: { type: string }[] }[];
+    output?: { type: string; name?: string; arguments?: string; content?: { type: string }[] }[];
   };
   session?: {
     type?: string;
+    tools?: { name?: string }[];
     audio?: {
       input?: {
         turn_detection?: { type: string; silence_duration_ms?: number } | null;
@@ -71,7 +74,9 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
   type IdleReason = Exclude<StopReason, "spoken-farewell">;
   const configurePause = speechPause(channel, options, signal);
   let currentItem: string | undefined;
-  let answered = false;
+  let shortUtterance = false;
+  let modelEndIntent = false;
+  let toolUpdate: string | undefined;
   let silence: { reason: IdleReason; deadline: number } | undefined;
   let userTurn = 0;
   let userSpeaking = false;
@@ -84,7 +89,7 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
     silence = { reason, deadline: performance.now() + options.idleTimeoutMs };
   }
 
-  let farewellDetected = false;
+
 
   function finishReply() {
     finalAudioId = undefined;
@@ -100,13 +105,41 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
     const event = readEvent(message);
     if (!event) return;
 
+    if (options.confirmFarewell && event.type === "session.created" &&
+        event.session?.type === "realtime" && Array.isArray(event.session.tools)) {
+      toolUpdate = crypto.randomUUID();
+      channel.send(JSON.stringify({
+        type: "session.update", event_id: toolUpdate,
+        session: { type: "realtime", tools: [...event.session.tools, hangupTool] },
+      }));
+    }
+    if (toolUpdate && event.type === "session.updated" &&
+        event.session?.tools?.some(tool => tool.name === hangupTool.name)) {
+      options.report("farewell-enabled");
+      toolUpdate = undefined;
+    }
+    if (toolUpdate && event.type === "error" && event.error?.event_id === toolUpdate) {
+      options.report("farewell-unavailable");
+      toolUpdate = undefined;
+    }
+    if (options.confirmFarewell && event.type === "response.function_call_arguments.done" &&
+        event.name === hangupTool.name && event.call_id) {
+      // Handsfree handles every other tool. Acknowledge ours without asking for another reply.
+      message.stopImmediatePropagation();
+      channel.send(JSON.stringify({
+        type: "conversation.item.create",
+        item: { type: "function_call_output", call_id: event.call_id, output: "Received." },
+      }));
+      return;
+    }
     configurePause(event);
     switch (event.type) {
       case "input_audio_buffer.speech_started":
         if (silence?.reason === "follow-up-silence") options.report("follow-up-detected");
         userSpeaking = true;
         currentItem = event.item_id;
-        answered = false;
+        shortUtterance = false;
+        modelEndIntent = false;
         silence = undefined;
         finalAudioId = undefined;
         userTurn += 1;
@@ -116,10 +149,10 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
         break;
       case "conversation.item.input_audio_transcription.completed":
         // Transcription can arrive after playback or after a newer turn.
-        if (!options.confirmFarewell || answered || !currentItem || event.item_id !== currentItem ||
-            typeof event.transcript !== "string") break;
-        answered = true;
-        if (isSpokenFarewell(event.transcript)) farewellDetected = true;
+        if (currentItem && event.item_id === currentItem && typeof event.transcript === "string") {
+          const text = event.transcript.trim();
+          shortUtterance = text.length > 0 && [...text].length <= 160 && !/[?？]/u.test(text);
+        }
         break;
       case "response.created":
         response = event.response?.id && !userSpeaking ? { id: event.response.id, turn: userTurn } : undefined;
@@ -134,7 +167,13 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
         if (!done?.id || done.id !== response?.id || !userTurn ||
             userTurn !== response.turn || userSpeaking || done.status !== "completed") break;
         const output = done.output ?? [];
-        if (output.some(item => item.type === "function_call")) break;
+        const calls = output.filter(item => item.type === "function_call");
+        if (options.confirmFarewell && calls.length === 1 && calls[0].name === hangupTool.name) {
+          modelEndIntent = clearEndIntent(calls[0].arguments);
+          startSilence("follow-up-silence");
+          break;
+        }
+        if (calls.length) break;
         const message = output.find(item => item.type === "message");
         if (!message) break;
         const hasAudio = playingId === done.id || message.content?.some(
@@ -153,10 +192,10 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
         else if (!userTurn && silence) startSilence("initial-silence");
         break;
     }
-  }, { signal });
+  }, { capture: true, signal });
 
   return (): StopReason | undefined => {
-    if (farewellDetected) return "spoken-farewell";
+    if (modelEndIntent && shortUtterance && !userSpeaking) return "spoken-farewell";
     if (!userSpeaking && !playingId && silence && performance.now() >= silence.deadline) return silence.reason;
   };
 }
