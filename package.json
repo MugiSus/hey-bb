@@ -1,20 +1,37 @@
 {
   "name": "bb-plugin-wake-bb",
-  "version": "0.1.5",
+  "version": "0.2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MugiSus/wake-bb.git"
+  },
   "type": "module",
-  "keywords": ["bb-plugin"],
+  "keywords": [
+    "bb-plugin",
+    "voice",
+    "handsfree",
+    "wake-word"
+  ],
+  "bbMarketplace": {
+    "category": "agents-and-providers"
+  },
   "engines": {
     "bb": ">=0.51",
     "bbPluginSdk": ">=0.6.216"
   },
   "bb": {
     "name": "wake-bb",
-    "description": "Say howdy bb to open Handsfree and talk until the next five-second pause.",
-    "branding": { "icon": "Mic" },
+    "description": "Say “hey bb” to start a Handsfree call from BB Desktop. Detect the wake word locally and keep talking until you pause.",
+    "branding": {
+      "icon": "Mic"
+    },
     "server": "./server.ts",
     "app": "./app.tsx"
   },
-  "dependencies": { "zod": "4.6.7" },
+  "dependencies": {
+    "@sherpaw/kws": "0.3.0",
+    "zod": "4.6.7"
+  },
   "devDependencies": {
     "@get-bb/plugin-sdk": "0.6.216",
     "@types/node": "^22.0.0",

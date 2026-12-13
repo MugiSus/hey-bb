@@ -1,10 +1,10 @@
 ---
 name: wake-bb
-description: Inspect or configure howdy bb voice activation of Handsfree on the bb Linux desktop.
+description: Inspect or configure “hey bb” voice activation with Handsfree in BB Desktop on Linux, Windows or macOS.
 ---
 
-**bb wake-bb status** checks the local detector. **bb wake-bb prepare** installs its Python dependencies and keyword model in plugin storage. Set `desktop-host-id` and `microphone` in the wake-bb plugin settings.
+Open **Settings → Installed plugins → wake-bb → Voice activation** on the desktop with the microphone. Choose **Listen on this desktop** and allow microphone access. The setup button can install Handsfree 0.1.6 with the user's approval. Handsfree requires a Realtime model and OpenAI access. Keep a desktop window open.
 
-The bb server runs the local microphone listener. Saying **howdy bb** starts Handsfree with a ready chime. A wake-started Realtime call ends after five seconds of silence while waiting for the first utterance or after a reply finishes. A follow-up spoken in that window keeps the call open.
+Use `bb wake-bb status` to check the listener. `bb wake-bb devices` lists desktops that respond and the APIs they expose without opening microphones. `bb wake-bb prepare` verifies bundled files and downloads nothing. Check `bb plugin logs wake-bb` for activation, reply and stop events.
 
-Use `bb plugin config wake-bb set enabled false` to release the background microphone.
+Standby detection runs on the selected desktop. A chime marks the start of a wake-initiated call. By default the user has five seconds to speak after the chime and after each reply. The three-second pause before a reply is separate. Use the Handsfree stop button to end a call, and **Stop listening** or `bb plugin config wake-bb set enabled false` to release the wake microphone.

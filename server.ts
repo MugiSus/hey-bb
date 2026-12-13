@@ -1,33 +1,35 @@
-import { execFile, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { access, mkdir, mkdtemp, readFile, readdir, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
+import { access, readFile, readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { readHandsfreeCall, stopHandsfree, type HandsfreeCall } from "./handsfree";
 
-const exec = promisify(execFile);
 const openWindowTimeout = 15_000;
 const callLeaseTime = 60_000;
-const desktopLauncher = "/usr/bin/bb";
-const wakePhrase = "howdy bb";
-const keywordModel = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01";
-const keywordFiles = [
-  "tokens.txt",
-  "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-  "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-  "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-];
+const wakePhrase = "hey bb";
+const desktopInfo = z.object({
+  hostId: z.string().regex(/^[\w-]{6,100}$/),
+  platform: z.enum(["Linux", "Windows", "macOS", "other"]),
+  mediaDevices: z.boolean(),
+  webAudio: z.boolean(),
+  webAssembly: z.boolean(),
+  locks: z.boolean(),
+  webRTC: z.boolean(),
+});
+const modelChecksums: Record<string, string> = {
+  "encoder.onnx": "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678",
+  "decoder.onnx": "e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a",
+  "joiner.onnx": "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c",
+  "tokens.txt": "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53",
+};
 
 type Session = {
   id: string;
   hostId: string;
-  claimed: boolean;
   expiresAt: number;
   speechPauseMs: number;
   idleTimeoutMs: number;
@@ -42,61 +44,57 @@ async function pluginFile(name: string) {
   throw new Error("wake-bb is missing " + name);
 }
 
-async function prepareKeywordModel(directory: string) {
-  const target = join(directory, keywordModel);
-  if (await access(target).then(() => true, () => false)) return;
-  const staging = await mkdtemp(join(directory, "model-download-"));
-  try {
-    const archive = join(staging, "model.tar.bz2");
-    const url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/" + keywordModel + ".tar.bz2";
-    await exec("/usr/bin/curl", [
-      "--proto", "=https", "--fail", "--silent", "--show-error", "--location",
-      "--max-filesize", "25000000", "--max-time", "60", "--output", archive, url,
-    ], { timeout: 65_000 });
-    const digest = createHash("sha256").update(await readFile(archive)).digest("hex");
-    if (digest !== "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a") {
-      throw new Error("wake-bb model failed its checksum");
-    }
-    const files = join(staging, "model");
-    await mkdir(files);
-    await exec("/usr/bin/tar", [
-      "-xjf", archive, "-C", files, "--strip-components=1",
-      ...keywordFiles.map(file => join(keywordModel, file)),
-    ], { timeout: 10_000 });
-    await rename(files, target);
-  } finally {
-    await rm(staging, { recursive: true, force: true });
+async function readAsset(name: string, path: string) {
+  const data = await readFile(path);
+  const expected = name.startsWith("model/") ? modelChecksums[name.slice(6)] : undefined;
+  if (!data.length || (expected && createHash("sha256").update(data).digest("hex") !== expected)) {
+    throw new Error("Invalid wake-bb file " + name);
   }
+  return new Uint8Array(data);
 }
 
-function runtimeDirectory() {
-  return process.env.XDG_RUNTIME_DIR || "/run/user/" + process.getuid?.();
+// Register only the files the desktop needs. The pinned ESM entry imports one
+// hashed sibling and locates prebuilt/kws.wasm relative to its own URL.
+async function registerAssets(bb: BbPluginApi) {
+  const root = dirname(await pluginFile("wake-keywords.txt"));
+  const dist = dirname(createRequire(import.meta.url).resolve("@sherpaw/kws/core"));
+  const runtime = (await readdir(dist)).find(name => /^wasm-[\w-]+\.js$/.test(name));
+  if (!runtime) throw new Error("Missing @sherpaw/kws runtime");
+  const files = new Map<string, string>();
+  function asset(path: string, source: string, type: string) {
+    files.set(path, source);
+    bb.http.route("GET", "/" + path, async () => {
+      return new Response(await readAsset(path, source), {
+        headers: { "Content-Type": type, "Cache-Control": "private, no-cache" },
+      });
+    });
+  }
+  asset("ready-chime.wav", join(root, "ready-chime.wav"), "audio/wav");
+  asset("wake-keywords.txt", join(root, "wake-keywords.txt"), "text/plain; charset=utf-8");
+  for (const name of ["detector.js", "microphone.js"]) asset(name, join(root, name), "text/javascript");
+  for (const name of ["core.js", runtime]) asset("kws/" + name, join(dist, name), "text/javascript");
+  asset("kws/prebuilt/kws.wasm", join(dist, "prebuilt", "kws.wasm"), "application/wasm");
+  for (const name of Object.keys(modelChecksums)) {
+    asset("model/" + name, join(root, "model", name), "application/octet-stream");
+  }
+  return files;
 }
 
-async function openDesktop() {
-  const runtime = runtimeDirectory();
-  const wayland = process.env.WAYLAND_DISPLAY ??
-    (await readdir(runtime)).find(name => /^wayland-\d+$/.test(name));
-  const child = spawn(desktopLauncher, [], {
-    detached: true,
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      XDG_RUNTIME_DIR: runtime,
-      WAYLAND_DISPLAY: wayland,
-      DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ??
-        "unix:path=" + join(runtime, "bus"),
-    },
-  });
-  await once(child, "spawn");
-  child.unref();
-}
-
-export default function activate(bb: BbPluginApi) {
+export default async function activate(bb: BbPluginApi) {
+  const assets = await registerAssets(bb);
   const settings = bb.settings.define({
-    enabled: { type: "boolean", label: "Listen for the wake word", default: false },
-    "desktop-host-id": { type: "string", label: "bb desktop host ID", default: "" },
-    microphone: { type: "string", label: "PulseAudio input", default: "@DEFAULT_SOURCE@" },
+    enabled: {
+      type: "boolean", label: "Listen for the wake word", default: false,
+      description: "For first use, choose Listen on this desktop under Voice activation.",
+    },
+    "desktop-host-id": {
+      type: "string", label: "Desktop ID", default: "",
+      description: "Set automatically when you choose this desktop below.",
+    },
+    microphone: {
+      type: "string", label: "Microphone", default: "",
+      description: "Leave blank for the system default, or enter the device name shown by this desktop.",
+    },
     threshold: {
       type: "number",
       label: "Detection threshold",
@@ -120,21 +118,10 @@ export default function activate(bb: BbPluginApi) {
     },
   });
 
-  let settingsChanged = new AbortController();
-  settings.onChange(() => {
-    const previous = settingsChanged;
-    settingsChanged = new AbortController();
-    previous.abort();
-  });
-
-  let setup: Promise<void> | undefined;
-  let phase = "disabled";
+  let listener: { hostId: string; phase: string; seenAt: number } | undefined;
   let session: Session | undefined;
   let expiration: ReturnType<typeof setTimeout> | undefined;
-
-  async function pythonPath() {
-    return join(await bb.storage.experimental_directory(), "venv", "bin", "python");
-  }
+  bb.onDispose(() => clearTimeout(expiration));
 
   function finish(target = session) {
     if (!target || target !== session) return;
@@ -153,38 +140,62 @@ export default function activate(bb: BbPluginApi) {
     }, callLeaseTime);
   }
 
-  async function offer(hostId: string, speechPauseMs: number, idleTimeoutMs: number, signal: AbortSignal) {
-    if (session) return;
+  const requests = new Map<string, Map<string, z.infer<typeof desktopInfo>>>();
+  bb.http.route("POST", "/desktops", async context => {
+    const body = await context.req.json().catch(() => null);
+    const request = requests.get(body?.id);
+    const info = desktopInfo.safeParse(body);
+    if (!request || !info.success) return context.text("Unknown desktop request", 400);
+    request.set(info.data.hostId, info.data);
+    return context.json({ ok: true });
+  });
+
+  bb.http.route("GET", "/companion", async context => {
+    const { plugins } = await bb.sdk.plugins.list();
+    const companion = plugins.find(plugin => plugin.id === "handsfree");
+    if (!companion) return context.json({ state: "absent" });
+    if (!companion.enabled) return context.json({ state: "disabled" });
+    if (companion.status !== "running") return context.json({ state: "unavailable" });
+    const config = await bb.sdk.plugins.callRpc({
+      pluginId: "handsfree", method: "getConfig", input: null,
+      outputSchema: z.object({ model: z.string() }),
+    });
+    if (!config.model.startsWith("gpt-realtime")) return context.json({ state: "model" });
+    const auth = await bb.sdk.plugins.callRpc({
+      pluginId: "handsfree", method: "getCredentialStatus", input: null,
+      outputSchema: z.object({ effective: z.string() }),
+    });
+    return context.json({ state: auth.effective === "none" ? "sign-in" : "ready" });
+  });
+
+  bb.http.route("POST", "/listener", async context => {
+    const body = await context.req.json().catch(() => null);
+    const config = await settings.get();
+    if (!config.enabled || !config["desktop-host-id"] || body?.hostId !== config["desktop-host-id"]) {
+      return context.text("Listening is disabled on this desktop", 409);
+    }
+    if (!["starting", "listening", "paused", "blocked", "unavailable", "needs-handsfree"].includes(body.phase)) {
+      return context.text("Unknown listener state", 400);
+    }
+    if (listener?.phase !== body.phase) bb.log.info("Desktop listener: " + body.phase);
+    listener = { hostId: body.hostId, phase: body.phase, seenAt: Date.now() };
+    return context.json({ ok: true });
+  });
+
+  bb.http.route("POST", "/wake", async context => {
+    const body = await context.req.json().catch(() => null);
+    const config = await settings.get();
+    if (session || !config.enabled || !config["desktop-host-id"] || body?.hostId !== config["desktop-host-id"]) {
+      return context.text("Wake event is no longer available", 409);
+    }
     const target: Session = {
-      id: randomUUID(),
-      hostId,
-      claimed: false,
-      expiresAt: Date.now() + openWindowTimeout,
-      speechPauseMs,
-      idleTimeoutMs,
+      id: randomUUID(), hostId: body.hostId, expiresAt: Date.now() + openWindowTimeout,
+      speechPauseMs: config["speech-pause-ms"], idleTimeoutMs: config["idle-timeout-ms"],
     };
     session = target;
-    expiration = setTimeout(() => {
-      if (session === target) bb.log.warn("Handsfree did not acknowledge the wake event");
-      finish(target);
-    }, openWindowTimeout);
-    const launchAt = Date.now() + 700;
-    let launched = false;
-    while (session === target && !target.claimed && !signal.aborted) {
-      bb.realtime.publish("wake", { id: target.id, hostId, expiresAt: target.expiresAt, speechPauseMs, idleTimeoutMs });
-      if (!launched && Date.now() >= launchAt) {
-        launched = true;
-        await openDesktop();
-      }
-      await delay(250, undefined, { signal });
-    }
-  }
-
-  bb.http.route("GET", "/ready-chime.wav", async () => {
-    const file = await readFile(await pluginFile("ready-chime.wav"));
-    return new Response(new Uint8Array(file), {
-      headers: { "Content-Type": "audio/wav", "Cache-Control": "private, no-cache" },
-    });
+    expiration = setTimeout(() => finish(target), openWindowTimeout);
+    bb.log.info("Wake word detected: " + wakePhrase);
+    return context.json(target);
   });
 
   bb.http.route("POST", "/session", async context => {
@@ -193,12 +204,7 @@ export default function activate(bb: BbPluginApi) {
     if (!target || body?.id !== target.id || body?.hostId !== target.hostId || Date.now() >= target.expiresAt) {
       return context.text("This wake event is no longer active", 409);
     }
-    if (body.action === "claim" && !target.claimed) {
-      target.claimed = true;
-      bb.log.info("BB desktop accepted the wake event");
-    } else if (!target.claimed) {
-      return context.text("Wake event has not been claimed", 409);
-    } else if (body.action === "starting" && !target.call &&
+    if (body.action === "starting" && !target.call &&
         typeof body.client === "string" && /^[\w-]{6,100}$/.test(body.client)) {
       const call = { client: body.client, requestedAt: Date.now() };
       target.call = call;
@@ -249,10 +255,28 @@ export default function activate(bb: BbPluginApi) {
 
   bb.cli.register({
     name: "wake-bb",
-    summary: "Prepare and inspect the local wake word listener",
+    summary: "Inspect wake detection, desktop capabilities and bundled files",
     async run(args) {
+      if (args.length === 1 && args[0] === "devices") {
+        const id = randomUUID();
+        const devices = new Map<string, z.infer<typeof desktopInfo>>();
+        requests.set(id, devices);
+        try {
+          bb.realtime.publish("desktops", { id });
+          await delay(5_000);
+          const selected = (await settings.get())["desktop-host-id"];
+          return { exitCode: 0, stdout: JSON.stringify([...devices.values()].map(device => ({
+            ...device, selected: device.hostId === selected,
+          }))) };
+        } finally {
+          requests.delete(id);
+        }
+      }
       if (args.length === 1 && args[0] === "status") {
         const values = await settings.get();
+        const phase = !values.enabled ? "disabled" : !values["desktop-host-id"] ? "choose desktop" :
+          listener?.hostId === values["desktop-host-id"] && Date.now() - listener.seenAt < 65_000
+            ? listener.phase : "waiting for desktop";
         return {
           exitCode: 0,
           stdout: JSON.stringify({
@@ -260,106 +284,15 @@ export default function activate(bb: BbPluginApi) {
             "desktop-host-id": values["desktop-host-id"],
             "speech-pause-ms": values["speech-pause-ms"],
             "idle-timeout-ms": values["idle-timeout-ms"],
-            session: session?.call ? "handsfree" : session ? (session.claimed ? "claimed" : "offered") : "idle",
+            session: session?.call ? "handsfree" : session ? "starting" : "idle",
           }),
         };
       }
       if (args.length !== 1 || args[0] !== "prepare") {
-        return { exitCode: 1, stderr: "Usage: bb wake-bb status | prepare" };
+        return { exitCode: 1, stderr: "Usage: bb wake-bb status | devices | prepare" };
       }
-      if (phase === "starting" || phase === "listening") {
-        return { exitCode: 1, stderr: "Turn off listening in wake-bb settings before preparing the runtime" };
-      }
-      setup ??= (async () => {
-        const directory = await bb.storage.experimental_directory();
-        const python = await pythonPath();
-        await exec("/usr/bin/python3", ["-m", "venv", join(directory, "venv")], { timeout: 40_000 });
-        await exec(python, [
-          "-m", "pip", "--isolated", "--disable-pip-version-check", "install",
-          "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--no-cache-dir",
-          "sherpa-onnx==2.0.4", "numpy==2.5.5",
-        ], { timeout: 90_000 });
-        await exec(python, [
-          "-m", "pip", "--isolated", "--disable-pip-version-check", "uninstall", "--yes",
-          "pyopen-wakeword", "webrtcvad-wheels",
-        ], { timeout: 10_000 });
-        await prepareKeywordModel(directory);
-        await exec(python, [await pluginFile("listener.py"), "--help"], { timeout: 10_000 });
-      })().finally(() => { setup = undefined; });
-      await setup;
-      return { exitCode: 0, stdout: "wake-bb runtime is ready" };
-    },
-  });
-
-  bb.background.service("microphone", {
-    async start(stop) {
-      while (!stop.aborted) {
-        const signal = AbortSignal.any([stop, settingsChanged.signal]);
-        const config = await settings.get();
-        if (signal.aborted) continue;
-        if (!config.enabled) {
-          phase = "disabled";
-          await once(signal, "abort");
-          continue;
-        }
-        const hostId = config["desktop-host-id"];
-        if (!/^host_[\w-]+$/.test(hostId) || !config.microphone || config.microphone.startsWith("-")) {
-          phase = "needs configuration";
-          await once(signal, "abort");
-          continue;
-        }
-
-        phase = "starting";
-        const python = await pythonPath();
-        const model = join(await bb.storage.experimental_directory(), keywordModel);
-        if (!(await access(python).then(() => true, () => false)) ||
-            !(await access(model).then(() => true, () => false))) {
-          phase = "runtime missing";
-          await delay(2_000, undefined, { signal }).catch(() => {});
-          continue;
-        }
-        if (signal.aborted) continue;
-
-        const child = spawn(python, [
-          await pluginFile("listener.py"), config.microphone,
-          model, await pluginFile("wake-keywords.txt"),
-          "--threshold", String(config.threshold),
-        ], {
-          signal,
-          stdio: ["ignore", "pipe", "pipe"],
-          env: { ...process.env, PULSE_SERVER: "unix:" + join(runtimeDirectory(), "pulse", "native") },
-        });
-        child.stderr.setEncoding("utf8");
-        child.stderr.on("data", data => bb.log.warn(String(data).trim().slice(0, 400)));
-        const events = createInterface({ input: child.stdout });
-        events.on("line", event => {
-          if (signal.aborted) return;
-          if (event === "ready") phase = "listening";
-          if (event === "wake") {
-            if (session) return;
-            bb.log.info(`Wake word detected: ${wakePhrase}`);
-            void offer(hostId, config["speech-pause-ms"], config["idle-timeout-ms"], signal).catch(error => {
-              if (!signal.aborted) {
-                bb.log.warn("wake-bb could not open the desktop: " + String(error));
-                finish();
-              }
-            });
-          }
-        });
-        try {
-          await new Promise<void>(resolve => {
-            child.on("error", error => { if (!signal.aborted) bb.log.warn(String(error)); });
-            child.once("close", () => resolve());
-          });
-        } finally {
-          events.close();
-          if (!session?.call || stop.aborted) finish();
-        }
-        if (!signal.aborted) {
-          phase = "audio unavailable";
-          await delay(3_000, undefined, { signal }).catch(() => {});
-        }
-      }
+      for (const [name, path] of assets) await readAsset(name, path);
+      return { exitCode: 0, stdout: "wake-bb runtime and model files are ready" };
     },
   });
 }
