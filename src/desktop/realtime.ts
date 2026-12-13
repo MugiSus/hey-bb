@@ -24,7 +24,7 @@ type SessionEvent = {
   error?: { event_id?: string };
 };
 
-type StartOptions = Pick<Wake, "speechPauseMs" | "idleTimeoutMs" | "confirmFarewell"> & {
+type StartOptions = Pick<Wake, "speechPauseMs" | "idleTimeoutMs" | "confirmFarewell" | "instructions"> & {
   report: (event: Activity) => void;
 };
 
@@ -74,6 +74,7 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
   const configurePause = speechPause(channel, options, signal);
   let currentItem: string | undefined;
   let modelEndIntent = false;
+  let promptUpdate: string | undefined;
   let toolUpdate: string | undefined;
   let silence: { reason: IdleReason; deadline: number } | undefined;
   let userTurn = 0;
@@ -101,6 +102,16 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
     const event = readEvent(message);
     if (!event) return;
 
+    if (options.instructions && event.type === "session.created" && event.session?.type === "realtime") {
+      promptUpdate = crypto.randomUUID();
+      channel.send(JSON.stringify({
+        type: "session.update", event_id: promptUpdate,
+        session: { type: "realtime", instructions: options.instructions },
+      }));
+    }
+    if (promptUpdate && event.type === "error" && event.error?.event_id === promptUpdate) {
+      console.warn("Wake BB: custom prompt update was rejected");
+    }
     if (options.confirmFarewell && event.type === "session.created" &&
         event.session?.type === "realtime" && Array.isArray(event.session.tools)) {
       toolUpdate = crypto.randomUUID();

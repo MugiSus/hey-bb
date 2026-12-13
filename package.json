@@ -27,7 +27,7 @@
     "bbPluginSdk": ">=0.6.216"
   },
   "bb": {
-    "name": "wake-bb",
+    "name": "Wake BB",
     "description": "Say “hey bb” to start a Handsfree call from BB Desktop. Detect the wake word locally and keep talking until you pause.",
     "branding": {
       "icon": "Mic"

@@ -64,6 +64,18 @@ export default async function activate(bb: BbPluginApi) {
     },
   });
 
+  const promptSchema = z.object({ inherit: z.boolean(), text: z.string().max(20_000) })
+    .refine(value => value.inherit || value.text.trim().length > 0);
+  const readPrompt = async () =>
+    await bb.storage.kv.get<z.infer<typeof promptSchema>>("wake-prompt") ?? { inherit: true, text: "" };
+  bb.http.route("GET", "/prompt", async context => context.json(await readPrompt(), 200, { "Cache-Control": "no-store" }));
+  bb.http.route("POST", "/prompt", async context => {
+    const result = promptSchema.safeParse(await context.req.json().catch(() => null));
+    if (!result.success) return context.text("Enter a prompt of up to 20,000 characters.", 400);
+    await bb.storage.kv.set("wake-prompt", result.data);
+    return context.json({ ok: true });
+  });
+
   let listener: { hostId: string; phase: string; seenAt: number } | undefined;
   registerCompanion(bb);
   const callState = registerCalls(bb, {
@@ -71,7 +83,9 @@ export default async function activate(bb: BbPluginApi) {
     async getWake(hostId) {
       const config = await settings.get();
       if (!config.enabled || config["desktop-host-id"] !== hostId) return;
+      const prompt = await readPrompt();
       return {
+        ...(prompt.inherit ? {} : { instructions: prompt.text }),
         speechPauseMs: config["speech-pause-ms"],
         idleTimeoutMs: config["idle-timeout-ms"],
         confirmFarewell: config["confirm-farewell"],
