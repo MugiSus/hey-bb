@@ -6,8 +6,10 @@
     "jsx": "react-jsx",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["server.ts", "app.tsx"]
+  "include": ["server.ts", "app.tsx", "src"]
 }

@@ -2,13 +2,13 @@
 
 [日本語](README.ja.md)
 
-Say **“hey bb”** (“hey bee bee”) to start a [Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6) voice call in BB Desktop. Wait for the two muted clicks, spaced 125 ms apart, then speak. You have five seconds to start speaking after the chime and another five seconds after each reply. Speak in that window to continue. If you stay quiet, the call ends and listening resumes. You can also use the Handsfree stop button.
+Say **“hey bb”** (“hey bee bee”) to start a [Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6) voice call in BB Desktop. Wait for two muted clicks, spaced 125 ms apart, then speak. Start talking within five seconds of the clicks or the end of a reply to keep the call going. Stay quiet to end the call and return to listening for the wake word.
 
 ## Install
 
 Use [BB Desktop](https://getbb.app/download) 0.51 or later with plugin SDK 0.6.216 or later. The desktop targets are Linux, Windows and macOS. BB currently labels the Linux and Windows installers alpha. See [BB platform support](https://github.com/get-bb/bb#use-bb) for system requirements, including Git for Windows on native Windows.
 
-- **From Git with patch updates** — Use the following command once the first [release](https://github.com/MugiSus/wake-bb/releases) in the range is tagged. BB installs the dependencies with its bundled npm. While the repository is private, Git on the BB server needs read access.
+- **From Git with patch updates** — BB selects a compatible [release](https://github.com/MugiSus/wake-bb/releases) and installs dependencies with its bundled npm.
 
   ```sh
   bb plugin install "git:https://github.com/MugiSus/wake-bb.git@^0.2.1"
@@ -33,6 +33,12 @@ For a Git version range, switch on **Automatically install patch releases** in *
 
 Only the selected desktop listens. To move, open the same settings on the other computer and choose **Move listening to this desktop**. The new desktop starts with its system default input. The **Wake microphone** menu lists available inputs after permission is granted. Handsfree has its own call microphone selection.
 
+## Ending a call
+
+Starting with 0.2.2, a standalone **“goodbye”**, **“bye”** or **“thank you”** in a wake-started call opens a confirmation after the assistant finishes replying. Say **“end call”** as your next utterance or choose **End call**. Say something else or choose **Continue** to keep talking. You can always use the Handsfree stop button.
+
+The prompt uses a local system voice when one is available and shows a notification in BB. While it is open, the idle timer pauses for up to ten seconds. If you give no answer, the prompt expires and the normal idle countdown starts again. Only final user transcripts for the current turn are matched. Wake-bb keeps no transcript history.
+
 ## Settings
 
 | Setting | Default | Effect |
@@ -42,7 +48,9 @@ Only the selected desktop listens. To move, open the same settings on the other 
 | `microphone` | Empty | Use the system default or select an input. Clear old PulseAudio source names when upgrading. |
 | `threshold` | 0.10 | Lower values make “hey bb” easier to trigger. Raise this if activation is too frequent. |
 | `speech-pause-ms` | 3000 | Requested server VAD silence duration before the assistant replies. |
-| `idle-timeout-ms` | 5000 | How long to wait for speech after the chime or after a finished reply. |
+| `idle-timeout-ms` | 5000 | How long to wait for speech after the clicks or after a finished reply. |
+| `confirm-farewell` | On | Ask before hanging up after a farewell. Turning this off disables phrase recognition during calls. |
+| `auto-update` | Off | Allow patch updates for official Git version ranges. |
 
 The two timing controls apply to wake-started Realtime calls. The idle timer reacts to speech and playback events. It does not use a local volume threshold. No key bindings are added or changed by wake-bb.
 

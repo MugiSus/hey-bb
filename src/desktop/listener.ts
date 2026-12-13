@@ -1,4 +1,5 @@
-export const api = "/api/v1/plugins/wake-bb/http";
+import type { Phase } from "../protocol";
+import { api } from "./api";
 
 export async function desktopId() {
   const desktop = (window as Window & {
@@ -14,8 +15,6 @@ export async function desktopId() {
   return id;
 }
 
-export type Phase = "starting" | "listening" | "paused" | "blocked" | "unavailable" | "needs-handsfree";
-
 // A desktop can advertise its capabilities without asking for permission,
 // enumerating microphones, or starting an audio context.
 export function desktopFeatures() {
@@ -29,16 +28,6 @@ export function desktopFeatures() {
     locks: Boolean(navigator.locks),
     webRTC: typeof RTCPeerConnection !== "undefined",
   };
-}
-
-export async function reportPhase(hostId: string, phase: Phase) {
-  const response = await fetch(api + "/listener", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ hostId, phase }),
-    signal: AbortSignal.timeout(5_000),
-  });
-  return response.status;
 }
 
 async function selectInput(name: string): Promise<MediaStreamConstraints> {
@@ -75,7 +64,6 @@ export async function listen({ microphone, threshold, signal, onPhase, onWake }:
     stream?.getTracks().forEach(track => track.stop());
     worker?.terminate();
     void context?.close();
-    lifetime.resolve();
   }
   signal.throwIfAborted();
   signal.addEventListener("abort", abort, { once: true });
@@ -85,7 +73,7 @@ export async function listen({ microphone, threshold, signal, onPhase, onWake }:
     signal.throwIfAborted();
     stream = await navigator.mediaDevices.getUserMedia(constraints);
     signal.throwIfAborted();
-    context = new AudioContext();
+    const audio = context = new AudioContext();
     await context.audioWorklet.addModule(api + "/microphone.js");
     signal.throwIfAborted();
     const node = new AudioWorkletNode(context, "wake-bb-microphone", {
@@ -99,7 +87,7 @@ export async function listen({ microphone, threshold, signal, onPhase, onWake }:
     detector.onmessage = ({ data }) => {
       if (signal.aborted) return;
       if (data === "ready") {
-        source.connect(node).connect(context!.destination);
+        source.connect(node).connect(audio.destination);
       } else if (data === "listening") {
         window.clearTimeout(timeout);
         onPhase("listening");

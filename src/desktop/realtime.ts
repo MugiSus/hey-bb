@@ -1,6 +1,11 @@
+import { startupMs, type Activity, type StopReason, type Wake } from "../protocol";
+import { createFarewell } from "./farewell";
+
 type SessionEvent = {
   type: string;
   response_id?: string;
+  item_id?: string;
+  transcript?: string;
   response?: {
     id?: string;
     status?: string;
@@ -17,15 +22,9 @@ type SessionEvent = {
   error?: { event_id?: string };
 };
 
-type IdleReason = "initial-silence" | "follow-up-silence";
-
-type StartOptions = {
-  speechPauseMs: number;
-  idleTimeoutMs: number;
+type StartOptions = Pick<Wake, "speechPauseMs" | "idleTimeoutMs" | "confirmFarewell"> & {
   onReady: () => Promise<void>;
-  onSpeechPause: (applied: boolean) => void;
-  onReplyFinished: () => void;
-  onFollowUp: () => void;
+  report: (event: Activity) => void;
 };
 
 function readEvent(message: MessageEvent): SessionEvent | undefined {
@@ -38,48 +37,42 @@ function readEvent(message: MessageEvent): SessionEvent | undefined {
   }
 }
 
-function setSpeechPause(channel: RTCDataChannel, milliseconds: number, report: (applied: boolean) => void) {
-  const listeners = new AbortController();
+function speechPause(channel: RTCDataChannel, options: StartOptions, signal: AbortSignal) {
   const updateId = crypto.randomUUID();
-  const timer = window.setTimeout(() => finish(false), 15_000);
-  let updateSent = false;
-
+  let sent = false;
+  let complete = false;
+  const timeout = window.setTimeout(() => finish(false), startupMs);
+  signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
   function finish(applied: boolean) {
-    window.clearTimeout(timer);
-    listeners.abort();
-    report(applied);
+    complete = true;
+    window.clearTimeout(timeout);
+    options.report(applied ? "speech-pause-applied" : "speech-pause-unavailable");
   }
-
-  channel.addEventListener("close", () => {
-    window.clearTimeout(timer);
-    listeners.abort();
-  }, { signal: listeners.signal });
-
-  channel.addEventListener("message", message => {
-    const event = readEvent(message);
-    if (!event) return;
-
+  return (event: SessionEvent) => {
+    if (complete) return;
     const detection = event.session?.audio?.input?.turn_detection;
     if (event.type === "session.created" && event.session?.type === "realtime" &&
-        detection?.type === "server_vad" && !updateSent) {
-      updateSent = true;
+        detection?.type === "server_vad" && !sent) {
+      sent = true;
       channel.send(JSON.stringify({
-        event_id: updateId,
-        type: "session.update",
-        session: {
+        event_id: updateId, type: "session.update", session: {
           type: "realtime",
-          audio: { input: { turn_detection: { ...detection, silence_duration_ms: milliseconds } } },
+          audio: { input: { turn_detection: { ...detection, silence_duration_ms: options.speechPauseMs } } },
         },
       }));
-    } else if (updateSent && event.type === "session.updated" && detection?.silence_duration_ms === milliseconds) {
+    } else if (sent && event.type === "session.updated" && detection?.silence_duration_ms === options.speechPauseMs) {
       finish(true);
     } else if (event.type === "error" && event.error?.event_id === updateId) {
       finish(false);
     }
-  }, { signal: listeners.signal });
+  };
 }
 
 function watchConversation(channel: RTCDataChannel, options: StartOptions, signal: AbortSignal) {
+  type IdleReason = Exclude<StopReason, "confirmed-end">;
+  const configurePause = speechPause(channel, options, signal);
+  let currentItem: string | undefined;
+  let answered = false;
   let silence: { reason: IdleReason; deadline: number } | undefined;
   let userTurn = 0;
   let userSpeaking = false;
@@ -92,10 +85,16 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
     silence = { reason, deadline: performance.now() + options.idleTimeoutMs };
   }
 
+  const farewell = options.confirmFarewell
+    ? createFarewell(signal, options.report, () => {
+        if (!userSpeaking && !playingId && silence) startSilence("follow-up-silence");
+      }) : undefined;
+
   function finishReply() {
     finalAudioId = undefined;
     startSilence("follow-up-silence");
-    options.onReplyFinished();
+    options.report("reply-finished");
+    farewell?.ask();
   }
 
   channel.addEventListener("open", () => {
@@ -110,16 +109,28 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
     const event = readEvent(message);
     if (!event) return;
 
+    configurePause(event);
     switch (event.type) {
       case "input_audio_buffer.speech_started":
-        if (silence?.reason === "follow-up-silence") options.onFollowUp();
+        if (silence?.reason === "follow-up-silence") options.report("follow-up-detected");
+        userSpeaking = true;
+        currentItem = event.item_id;
+        answered = false;
+        farewell?.speechStarted(currentItem);
         silence = undefined;
         finalAudioId = undefined;
-        userSpeaking = true;
         userTurn += 1;
         break;
       case "input_audio_buffer.speech_stopped":
-        userSpeaking = false;
+        if (!event.item_id || !currentItem || event.item_id === currentItem) userSpeaking = false;
+        break;
+      case "conversation.item.input_audio_transcription.completed":
+        // Transcription can arrive after playback or after a newer turn.
+        if (!farewell || answered || !currentItem || event.item_id !== currentItem ||
+            typeof event.transcript !== "string") break;
+        answered = true;
+        farewell.transcript(currentItem, event.transcript);
+        if (!userSpeaking && !playingId && silence?.reason === "follow-up-silence") farewell.ask();
         break;
       case "response.created":
         response = event.response?.id && !userSpeaking ? { id: event.response.id, turn: userTurn } : undefined;
@@ -155,7 +166,9 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
     }
   }, { signal });
 
-  return () => {
+  return (): StopReason | undefined => {
+    if (farewell?.accepted) return "confirmed-end";
+    if (farewell?.waiting) return;
     if (!userSpeaking && !playingId && silence && performance.now() >= silence.deadline) return silence.reason;
   };
 }
@@ -165,9 +178,10 @@ export function startHandsfree(button: HTMLButtonElement, options: StartOptions)
   // the microphone. Attach to the channel opened by this activation.
   const prototype = RTCPeerConnection.prototype;
   const create = prototype.createDataChannel;
-  const timer = window.setTimeout(restore, 15_000);
+  const timer = window.setTimeout(restore, startupMs);
   const listeners = new AbortController();
-  let idleReason: () => IdleReason | undefined = () => undefined;
+  let stopReason: () => StopReason | undefined = () => undefined;
+  let attached: RTCDataChannel | undefined;
 
   function restore() {
     window.clearTimeout(timer);
@@ -178,8 +192,9 @@ export function startHandsfree(button: HTMLButtonElement, options: StartOptions)
     const channel = create.call(this, label, channelOptions);
     if (label === "oai-events") {
       restore();
-      idleReason = watchConversation(channel, options, listeners.signal);
-      setSpeechPause(channel, options.speechPauseMs, options.onSpeechPause);
+      attached = channel;
+      stopReason = watchConversation(channel, options, listeners.signal);
+      channel.addEventListener("close", () => listeners.abort(), { once: true, signal: listeners.signal });
     }
     return channel;
   }
@@ -193,7 +208,8 @@ export function startHandsfree(button: HTMLButtonElement, options: StartOptions)
     throw error;
   }
   return {
-    idleReason: () => idleReason(),
+    stopReason: () => attached?.readyState === "open" ? stopReason() : undefined,
+    get channelState() { return attached?.readyState; },
     dispose() {
       restore();
       listeners.abort();

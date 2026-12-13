@@ -15,13 +15,10 @@ async function initialize({ port, sampleRate, threshold }) {
     const bytes = await (await read("./model" + file)).arrayBuffer();
     runtime.FS.writeFile(file, new Uint8Array(bytes));
   }));
-  const keywords = await (await read("./wake-keywords.txt")).text();
-  const matches = keywords.trim().split(/\r?\n/).map(line => ({
-    tokens: line.trim().split(/\s+/).slice(0, -1),
-  }));
+  const keyword = await (await read("./keyword")).json();
   const spotter = createKeywordSpotter(runtime, {
     model,
-    keywords: [{ label: "hey bb", matches, score: 1.5, threshold: Math.max(0.000001, threshold) }],
+    keywords: [{ ...keyword, score: 1.5, threshold: Math.max(0.000001, threshold) }],
   });
   let paused = false;
   let ready = false;

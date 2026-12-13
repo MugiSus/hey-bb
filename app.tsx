@@ -1,132 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { definePluginApp, useBbNavigate, useRealtime, useSettings, type BbNavigate } from "@get-bb/plugin-sdk/app";
+import { definePluginApp, useBbNavigate, useRealtime, useSettings } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
-import { startHandsfree } from "./handsfree-realtime";
-
-import { api, desktopFeatures, listen, reportPhase, type Phase } from "./listener";
-import { checkHandsfree, DesktopSetup, ReleaseSettings, useDesktop } from "./setup";
-
-type Wake = { id: string; hostId: string; expiresAt: number; speechPauseMs: number; idleTimeoutMs: number };
-type Action = "starting" | "already-connected" | "control-unavailable" | "speech-pause-applied" |
-  "speech-pause-unavailable" | "ready-sound-played" | "reply-finished" | "follow-up-detected" |
-  "observe" | "initial-silence" | "follow-up-silence";
-type Receipt = { ok?: true; active?: boolean };
-
-function visibleControl<T extends HTMLElement>(selector: string) {
-  return [...document.querySelectorAll<T>(selector)].find(control =>
-    control.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
-    !control.closest("[inert], [aria-hidden=true]"));
-}
-
-function findHandsfree() {
-  const stop = visibleControl<HTMLButtonElement>('button[aria-label="Stop Aide voice session"], button[aria-label="Stop Aide voice agent"]');
-  const start = visibleControl<HTMLButtonElement>('button[aria-label="Start Aide voice agent"]:enabled');
-  if (stop || start?.classList.contains("animate-pulse")) return { live: true };
-  if (start && start.getAttribute("aria-disabled") !== "true") return { live: false, start };
-}
-
-async function waitFor<T>(read: () => T | undefined, deadline: number) {
-  while (Date.now() < deadline) {
-    const found = read();
-    if (found) return found;
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-}
-
-async function receipt(wake: Wake, action: Action, fields: {
-  client?: string;
-  windowFocused?: boolean;
-} = {}) {
-  const response = await fetch(api + "/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: wake.id, hostId: wake.hostId, action, ...fields }),
-    signal: AbortSignal.timeout(2_000),
-  });
-  if (response.ok) return await response.json() as Receipt;
-}
-
-function playReadySound() {
-  const sound = new Audio(api + "/ready-chime.wav");
-  return new Promise<boolean>(resolve => {
-    const timer = window.setTimeout(() => finish(false), 2_500);
-    function finish(played: boolean) {
-      window.clearTimeout(timer);
-      sound.onended = null;
-      sound.onerror = null;
-      if (!played) sound.pause();
-      resolve(played);
-    }
-    sound.onended = () => finish(true);
-    sound.onerror = () => finish(false);
-    void sound.play().catch(() => finish(false));
-  });
-}
-
-async function waitForCall(wake: Wake, call: ReturnType<typeof startHandsfree>) {
-  for (;;) {
-    const status = await receipt(wake, call.idleReason() ?? "observe");
-    if (!status?.active) return;
-    await new Promise(resolve => setTimeout(resolve, 400));
-  }
-}
-
-async function wake(hostId: string, navigate: BbNavigate, signal: AbortSignal) {
-  if (findHandsfree()?.live || signal.aborted) return;
-  const response = await fetch(api + "/wake", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ hostId }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
-  });
-  if (!response.ok) return;
-  const event: Wake = await response.json();
-  let handsfree = await waitFor(findHandsfree, Date.now() + 700);
-  if (!handsfree) {
-    navigate.toCompose();
-    handsfree = await waitFor(findHandsfree, Date.now() + 3_000);
-  }
-  if (handsfree?.live) {
-    await receipt(event, "already-connected");
-    return;
-  }
-  const client = localStorage.getItem("bb-handsfree:client-id");
-  if (!handsfree?.start || !client || !await receipt(event, "starting", {
-    client,
-    windowFocused: document.hasFocus(),
-  })) {
-    await receipt(event, "control-unavailable");
-    toast.error("Open a full-size BB composer and check Handsfree settings.");
-    return;
-  }
-  handsfree = findHandsfree();
-  if (handsfree?.live) {
-    await receipt(event, "already-connected");
-    return;
-  }
-  if (signal.aborted || !handsfree?.start) {
-    await receipt(event, "control-unavailable");
-    return;
-  }
-  const report = (action: Action) => {
-    void receipt(event, action).catch(error => console.warn("wake-bb activity:", error));
-  };
-  const call = startHandsfree(handsfree.start, {
-    speechPauseMs: event.speechPauseMs,
-    idleTimeoutMs: event.idleTimeoutMs,
-    async onReady() {
-      if (await playReadySound()) report("ready-sound-played");
-    },
-    onSpeechPause: applied => report(applied ? "speech-pause-applied" : "speech-pause-unavailable"),
-    onReplyFinished: () => report("reply-finished"),
-    onFollowUp: () => report("follow-up-detected"),
-  });
-  try {
-    await waitForCall(event, call);
-  } finally {
-    call.dispose();
-  }
-}
+import type { Phase } from "./src/protocol";
+import { post, reportPhase, setupChannel } from "./src/desktop/api";
+import { wake } from "./src/desktop/call";
+import { desktopFeatures, listen } from "./src/desktop/listener";
+import { checkHandsfree, DesktopSetup, ReleaseSettings, useDesktop } from "./src/desktop/setup";
 
 function HandsfreeReceiver() {
   const navigate = useBbNavigate();
@@ -141,12 +20,7 @@ function HandsfreeReceiver() {
   const [retry, setRetry] = useState(0);
   useRealtime("desktops", event => {
     if (!hostId || !event || typeof event !== "object" || !("id" in event) || typeof event.id !== "string") return;
-    void fetch(api + "/desktops", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: event.id, hostId, ...desktopFeatures() }),
-      signal: AbortSignal.timeout(5_000),
-    }).catch(() => {});
+    void post("/desktops", { id: event.id, hostId, ...desktopFeatures() }).catch(() => {});
   });
 
   useEffect(() => {
@@ -168,7 +42,7 @@ function HandsfreeReceiver() {
     const controller = new AbortController();
     const { signal } = controller;
     let phase: Phase = "starting";
-    const channel = new BroadcastChannel("wake-bb:setup");
+    const channel = new BroadcastChannel(setupChannel);
     signal.addEventListener("abort", () => channel.close(), { once: true });
     const announce = () => channel.postMessage({ phase });
     const heartbeat = () => {

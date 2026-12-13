@@ -36,8 +36,8 @@ const stage = mkdtempSync(join(tmpdir(), "wake-bb-release-"));
 try {
   // Package a fresh production install. Never copy local credentials or the developer's node_modules.
   for (const name of [
-    "package.json", "package-lock.json", "tsconfig.json", "app.tsx", "setup.tsx", "server.ts",
-    "listener.ts", "updates.ts", "handsfree.ts", "handsfree-realtime.ts", "detector.js", "microphone.js",
+    "package.json", "package-lock.json", "tsconfig.json", "app.tsx", "server.ts", "src",
+    "detector.js", "microphone.js",
     "model", "skills", "ready-chime.wav", "wake-keywords.txt", "PLUGIN_OVERVIEW.md", "README.md",
     "README.ja.md", "CONTRIBUTING.md", "RELEASING.md", "scripts",
   ]) cpSync(name, join(stage, name), { recursive: true });

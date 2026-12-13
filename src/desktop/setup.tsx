@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useSdk, useSettings } from "@get-bb/plugin-sdk/app";
-import { api, desktopId, type Phase } from "./listener";
+import type { Phase } from "../protocol";
+import { api, setupChannel } from "./api";
+import { desktopId } from "./listener";
 
 const handsfreeSource = "git:https://github.com/swairshah/bb-handsfree.git@a1cf21c64a0a27e4046d7d67f0af4d12ec33055a";
 const companionHelp = {
@@ -74,7 +76,7 @@ export function DesktopSetup() {
   useEffect(() => {
     if (!id) return;
     void checkHandsfree().then(setCompanion, error => setError(error.message));
-    const channel = new BroadcastChannel("wake-bb:setup");
+    const channel = new BroadcastChannel(setupChannel);
     channel.onmessage = ({ data }) => { if (data?.phase) setPhase(data.phase); };
     channel.postMessage("query");
     return () => channel.close();
@@ -109,9 +111,9 @@ export function DesktopSetup() {
       if (companion === "disabled") await sdk.plugins.enable({ pluginId: "handsfree" });
       const state = await checkHandsfree();
       setCompanion(state);
-      if (state !== "ready" || !companion || !["absent", "disabled", "ready"].includes(companion)) return;
+      if (state !== "ready") return;
       if (active) {
-        const channel = new BroadcastChannel("wake-bb:setup");
+        const channel = new BroadcastChannel(setupChannel);
         channel.postMessage("retry");
         channel.close();
       } else {

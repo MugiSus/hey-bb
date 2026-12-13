@@ -1,5 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { z } from "zod";
+import { handsfreeBusy } from "./handsfree";
 
 const pluginId = "wake-bb";
 const official = /^git:https:\/\/github\.com\/mugisus\/wake-bb(?:\.git)?@/i;
@@ -11,18 +11,6 @@ async function releaseChannel(bb: BbPluginApi) {
   if (!official.test(source.requested) || !source.range || source.tagPrefix || source.subdirectory ||
       !source.resolvedTag || !stableTag.test(source.resolvedTag)) return { kind: "pinned" } as const;
   return { kind: "release", tag: source.resolvedTag, range: source.range } as const;
-}
-
-async function handsfreeBusy(bb: BbPluginApi) {
-  const { plugins } = await bb.sdk.plugins.list();
-  const companion = plugins.find(plugin => plugin.id === "handsfree");
-  if (!companion?.enabled) return false;
-  if (companion.status !== "running") return true;
-  const result = await bb.sdk.plugins.callRpc({
-    pluginId: "handsfree", method: "listSessions", input: null,
-    outputSchema: z.object({ sessions: z.array(z.object({ ended: z.boolean() })) }),
-  });
-  return result.sessions.some(session => !session.ended);
 }
 
 export function registerUpdates(bb: BbPluginApi, enabled: () => Promise<boolean>, busy: () => boolean) {
