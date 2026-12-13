@@ -23,7 +23,6 @@ type SessionEvent = {
 };
 
 type StartOptions = Pick<Wake, "speechPauseMs" | "idleTimeoutMs" | "confirmFarewell"> & {
-  onReady: () => Promise<void>;
   report: (event: Activity) => void;
 };
 
@@ -98,11 +97,7 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
   }
 
   channel.addEventListener("open", () => {
-    void options.onReady().finally(() => {
-      if (!signal.aborted && channel.readyState === "open" && !userTurn) {
-        startSilence("initial-silence");
-      }
-    });
+    if (!userTurn) startSilence("initial-silence");
   }, { once: true, signal });
 
   channel.addEventListener("message", message => {

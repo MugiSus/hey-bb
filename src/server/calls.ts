@@ -27,7 +27,6 @@ function logActivity(bb: BbPluginApi, wake: Wake, activity: Activity) {
   const messages: Record<Activity, string> = {
     "speech-pause-applied": "speech pause set to " + wake.speechPauseMs + " ms",
     "speech-pause-unavailable": "speech pause update was not confirmed",
-    "ready-sound-played": "ready sound played",
     "reply-finished": "reply finished, waiting " + wake.idleTimeoutMs + " ms for a follow-up",
     "follow-up-detected": "follow-up detected, continuing the call",
     "end-prompt": "waiting for end confirmation",

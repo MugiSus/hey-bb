@@ -1,7 +1,7 @@
 import type { BbNavigate } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { Action, Activity, Receipt, Wake } from "../protocol";
-import { api, post } from "./api";
+import { post } from "./api";
 import { startHandsfree } from "./realtime";
 
 function visibleControl<T extends HTMLElement>(selector: string) {
@@ -35,23 +35,6 @@ async function receipt(wake: Wake, action: Action, fields: {
   if (response.ok) return await response.json() as Receipt;
 }
 
-function playReadySound() {
-  const sound = new Audio(api + "/ready-chime.wav");
-  return new Promise<boolean>(resolve => {
-    const timer = window.setTimeout(() => finish(false), 2_500);
-    function finish(played: boolean) {
-      window.clearTimeout(timer);
-      sound.onended = null;
-      sound.onerror = null;
-      if (!played) sound.pause();
-      resolve(played);
-    }
-    sound.onended = () => finish(true);
-    sound.onerror = () => finish(false);
-    void sound.play().catch(() => finish(false));
-  });
-}
-
 async function waitForCall(wake: Wake, call: ReturnType<typeof startHandsfree>) {
   // Only poll the local timer frequently. Once attached, renew the server
   // lease every few seconds and report a stop decision immediately.
@@ -78,8 +61,9 @@ async function waitForCall(wake: Wake, call: ReturnType<typeof startHandsfree>) 
   }
 }
 
-export async function wake(hostId: string, navigate: BbNavigate, signal: AbortSignal) {
+export async function wake(hostId: string, navigate: BbNavigate, signal: AbortSignal, playCue: () => void) {
   if (findHandsfree()?.live || signal.aborted) return;
+  playCue();
   const response = await post("/wake", { hostId }, AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
   if (!response.ok) return;
   const event: Wake = await response.json();
@@ -116,9 +100,6 @@ export async function wake(hostId: string, navigate: BbNavigate, signal: AbortSi
   const call = startHandsfree(handsfree.start, {
     ...event,
     report,
-    async onReady() {
-      if (await playReadySound()) report("ready-sound-played");
-    },
   });
   try {
     await waitForCall(event, call);

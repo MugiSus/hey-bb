@@ -46,7 +46,7 @@ type Options = {
   threshold: number;
   signal: AbortSignal;
   onPhase: (phase: Phase) => void;
-  onWake: () => Promise<void>;
+  onWake: (playCue: () => void) => Promise<void>;
 };
 
 // The Web Lock is held for the lifetime of this stream, including calls.
@@ -74,6 +74,13 @@ export async function listen({ microphone, threshold, signal, onPhase, onWake }:
     stream = await navigator.mediaDevices.getUserMedia(constraints);
     signal.throwIfAborted();
     const audio = context = new AudioContext();
+    const cue = new Audio(api + "/ready-chime.wav");
+    cue.preload = "auto";
+    cue.load();
+    function playCue() {
+      cue.currentTime = 0;
+      void cue.play().catch(error => console.warn("wake-bb recognition sound:", error));
+    }
     await context.audioWorklet.addModule(api + "/microphone.js");
     signal.throwIfAborted();
     const node = new AudioWorkletNode(context, "wake-bb-microphone", {
@@ -94,7 +101,7 @@ export async function listen({ microphone, threshold, signal, onPhase, onWake }:
       } else if (data === "wake") {
         onPhase("paused");
         source.disconnect();
-        void onWake().catch(error => console.warn("wake-bb → Handsfree:", error)).finally(() => {
+        void onWake(playCue).catch(error => console.warn("wake-bb → Handsfree:", error)).finally(() => {
           if (signal.aborted || !stream?.active) return;
           detector.postMessage("resume");
           source.connect(node);

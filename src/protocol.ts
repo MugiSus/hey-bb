@@ -12,7 +12,7 @@ export type Wake = {
 };
 
 export const activities = [
-  "speech-pause-applied", "speech-pause-unavailable", "ready-sound-played",
+  "speech-pause-applied", "speech-pause-unavailable",
   "reply-finished", "follow-up-detected", "end-prompt", "end-cancelled", "end-timeout",
 ] as const;
 export type Activity = typeof activities[number];

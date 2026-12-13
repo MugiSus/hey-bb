@@ -81,7 +81,7 @@ function HandsfreeReceiver() {
         }
         await listen({
           microphone, threshold, signal, onPhase: setPhase,
-          onWake: () => wake(hostId, current.current, signal),
+          onWake: playCue => wake(hostId, current.current, signal, playCue),
         });
       } catch (error) {
         if (signal.aborted) return;

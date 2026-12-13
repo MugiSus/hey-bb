@@ -7,7 +7,7 @@ Open **Settings → Installed plugins → wake-bb → Voice activation** on the 
 
 Use `bb wake-bb status` to check the listener. `bb wake-bb devices` lists desktops that respond and the APIs they expose without opening microphones. `bb wake-bb prepare` verifies bundled files and downloads nothing. Check `bb plugin logs wake-bb` for activation, reply and stop events.
 
-Standby detection runs on the selected desktop. Two muted clicks mark the start of a wake-initiated call. By default the user has five seconds to speak after the clicks and after each reply. The three-second pause before a reply is separate. Use the Handsfree stop button to end a call, and **Stop listening** or `bb plugin config wake-bb set enabled false` to release the wake microphone.
+Standby detection runs on the selected desktop. The desktop plays a cue when it recognizes the wake word. By default the user has five seconds to speak after Handsfree connects and after each reply. The three-second pause before a reply is separate. Use the Handsfree stop button to end a call, and **Stop listening** or `bb plugin config wake-bb set enabled false` to release the wake microphone.
 
 With `confirm-farewell` enabled, a standalone goodbye or thank you can prompt for confirmation after a reply. Only a separate “end call” or “終了” utterance or the End button confirms it. The prompt pauses idle detection for up to ten seconds. Other speech cancels it. Manual Handsfree calls are independent.
 
