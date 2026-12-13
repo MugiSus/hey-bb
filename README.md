@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-Say **“hey bb”** (“hey bee bee”) to start a [Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6) voice call in BB Desktop. Wait for the three-note chime, then speak. You have five seconds to start speaking after the chime and another five seconds after each reply. Speak in that window to continue. If you stay quiet, the call ends and listening resumes. You can also use the Handsfree stop button.
+Say **“hey bb”** (“hey bee bee”) to start a [Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6) voice call in BB Desktop. Wait for the two muted clicks, spaced 125 ms apart, then speak. You have five seconds to start speaking after the chime and another five seconds after each reply. Speak in that window to continue. If you stay quiet, the call ends and listening resumes. You can also use the Handsfree stop button.
 
 ## Install
 

@@ -1,6 +1,6 @@
 ## Talk while you work
 
-Keep a BB Desktop window open and say **“hey bb”** (“hey bee bee”) while you work in any app. A three-note chime tells you when Handsfree is ready. Speak within five seconds to start your request. After each reply, speak again to continue or let that window pass to end the call. You can also stop it with Handsfree's stop button.
+Keep a BB Desktop window open and say **“hey bb”** (“hey bee bee”) while you work in any app. Two muted clicks spaced 125 ms apart tell you when Handsfree is ready. Speak within five seconds to start your request. After each reply, speak again to continue or let that window pass to end the call. You can also stop it with Handsfree's stop button.
 
 ## Choose one desktop
 
