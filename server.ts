@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { readHandsfreeCall, stopHandsfree, type HandsfreeCall } from "./handsfree";
+import { registerUpdates } from "./updates";
 
 const openWindowTimeout = 15_000;
 const callLeaseTime = 60_000;
@@ -116,11 +117,16 @@ export default async function activate(bb: BbPluginApi) {
       default: 5_000,
       experimental_schema: z.number().int().positive(),
     },
+    "auto-update": {
+      type: "boolean", label: "Automatically install patch releases", default: false,
+      description: "For official Git version ranges only. BB installs compatible updates while idle. Updates run with full plugin access.",
+    },
   });
 
   let listener: { hostId: string; phase: string; seenAt: number } | undefined;
   let session: Session | undefined;
   let expiration: ReturnType<typeof setTimeout> | undefined;
+  const updates = registerUpdates(bb, async () => (await settings.get())["auto-update"], () => Boolean(session));
   bb.onDispose(() => clearTimeout(expiration));
 
   function finish(target = session) {
@@ -185,7 +191,7 @@ export default async function activate(bb: BbPluginApi) {
   bb.http.route("POST", "/wake", async context => {
     const body = await context.req.json().catch(() => null);
     const config = await settings.get();
-    if (session || !config.enabled || !config["desktop-host-id"] || body?.hostId !== config["desktop-host-id"]) {
+    if (session || updates.applying() || !config.enabled || !config["desktop-host-id"] || body?.hostId !== config["desktop-host-id"]) {
       return context.text("Wake event is no longer available", 409);
     }
     const target: Session = {
@@ -257,6 +263,9 @@ export default async function activate(bb: BbPluginApi) {
     name: "wake-bb",
     summary: "Inspect wake detection, desktop capabilities and bundled files",
     async run(args) {
+      if (args.length === 1 && args[0] === "updates") {
+        return { exitCode: 0, stdout: JSON.stringify(await updates.status()) };
+      }
       if (args.length === 1 && args[0] === "devices") {
         const id = randomUUID();
         const devices = new Map<string, z.infer<typeof desktopInfo>>();
@@ -289,7 +298,7 @@ export default async function activate(bb: BbPluginApi) {
         };
       }
       if (args.length !== 1 || args[0] !== "prepare") {
-        return { exitCode: 1, stderr: "Usage: bb wake-bb status | devices | prepare" };
+        return { exitCode: 1, stderr: "Usage: bb wake-bb status | devices | prepare | updates" };
       }
       for (const [name, path] of assets) await readAsset(name, path);
       return { exitCode: 0, stdout: "wake-bb runtime and model files are ready" };

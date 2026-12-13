@@ -1,0 +1,68 @@
+name: GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require a stable tag on main
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" ]]
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Package the desktop plugin
+        run: |
+          npm install --global --ignore-scripts --no-fund --no-audit bb-app@0.51.0
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run package:release
+
+      - name: Publish ZIP and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          {
+            echo "Install through BB to follow compatible updates. Enable **Automatically install patch releases** in wake-bb settings to apply patches while idle."
+            echo
+            echo '```sh'
+            echo "bb plugin install \"git:https://github.com/$GITHUB_REPOSITORY.git@^$version\""
+            echo '```'
+            echo
+            echo "For a local install, extract wake-bb-$version.zip and run \`bb plugin install ./wake-bb\` from its parent folder. Local installs update manually."
+            echo
+            echo "[日本語ガイド](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/README.ja.md)"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$RELEASE_TAG" "release/wake-bb-$version.zip" release/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "wake-bb $RELEASE_TAG" \
+            --generate-notes --notes-file "$RUNNER_TEMP/notes.md"

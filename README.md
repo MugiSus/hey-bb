@@ -8,11 +8,22 @@ Say **“hey bb”** (“hey bee bee”) to start a [Handsfree](https://github.c
 
 Use [BB Desktop](https://getbb.app/download) 0.51 or later with plugin SDK 0.6.216 or later. The desktop targets are Linux, Windows and macOS. BB currently labels the Linux and Windows installers alpha. See [BB platform support](https://github.com/get-bb/bb#use-bb) for system requirements, including Git for Windows on native Windows.
 
-- **From a packaged ZIP** — Extract the entire archive, keep the folder in a permanent location and install the extracted `wake-bb` folder as a local plugin. From the directory containing that folder, run `bb plugin install ./wake-bb`. The packaged ZIP contains the runtime dependencies. GitHub's automatic source archives do not.
-- **From Git** — If you have access to this version in Git, install its URL or pinned ref with BB. For a release tagged `v0.2.0`, the command is `bb plugin install git:https://github.com/MugiSus/wake-bb.git@v0.2.0`. BB installs the dependencies with its bundled npm.
+- **From Git with patch updates** — Use the following command once the first [release](https://github.com/MugiSus/wake-bb/releases) in the range is tagged. BB installs the dependencies with its bundled npm. While the repository is private, Git on the BB server needs read access.
+
+  ```sh
+  bb plugin install "git:https://github.com/MugiSus/wake-bb.git@^0.2.1"
+  ```
+
+- **From a packaged ZIP** — Download `wake-bb-X.Y.Z.zip` and `SHA256SUMS` from the same release. Verify the digest, extract the entire archive, keep the folder in a permanent location and run `bb plugin install ./wake-bb` in its parent directory. The packaged ZIP contains the runtime dependencies. GitHub's automatic source archives do not.
 - **From a source checkout** — Run `npm ci --ignore-scripts` and `bb plugin install .` in the checkout.
 
 Review the source before you approve an install. BB plugins run with full trust. No Python environment, PulseAudio tools, keyboard remapper, external controller or separate model download is required.
+
+## Updates
+
+For a Git version range, switch on **Automatically install patch releases** in **Settings → Installed plugins → wake-bb**. This is off by default. BB periodically checks for compatible tags. Every 15 minutes wake-bb looks at BB's cached result. It applies newer stable patches from this repository within the installed major and minor version and the selected range. It defers when a wake session or a reported Handsfree call is active. If a release fails, automatic attempts for that commit pause for six hours.
+
+`bb wake-bb updates` shows the installation channel. For a manual check use `bb plugin outdated`, then `bb plugin update wake-bb` to apply a compatible release. The automatic installer ignores fixed tags, branches, forks and local folders. To update a ZIP installation, extract the new ZIP to a separate folder and install that folder using BB. Keep the old folder until you confirm the new version is running. Removing the plugin deletes its settings and stored files.
 
 ## First use
 
@@ -46,4 +57,4 @@ Standby audio goes from the desktop microphone through a Web Audio worklet to a 
 
 If the status is `blocked`, allow BB in your operating system's microphone privacy controls and choose **Retry**. If `unavailable`, select an available input. If the call cannot start, open a full-size BB composer and confirm Handsfree can start manually. Integration currently uses Handsfree's accessible controls, session RPCs and Realtime channel. Changes to Handsfree can affect compatibility.
 
-[Contributing](CONTRIBUTING.md) · [Detector files and license](model/README.md)
+[Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [Detector files and license](model/README.md)

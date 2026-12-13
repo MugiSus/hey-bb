@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { startHandsfree } from "./handsfree-realtime";
 
 import { api, desktopFeatures, listen, reportPhase, type Phase } from "./listener";
-import { checkHandsfree, DesktopSetup, useDesktop } from "./setup";
+import { checkHandsfree, DesktopSetup, ReleaseSettings, useDesktop } from "./setup";
 
 type Wake = { id: string; hostId: string; expiresAt: number; speechPauseMs: number; idleTimeoutMs: number };
 type Action = "starting" | "already-connected" | "control-unavailable" | "speech-pause-applied" |
@@ -234,4 +234,5 @@ function HandsfreeReceiver() {
 export default definePluginApp(app => {
   app.slots.experimental_appOverlay({ id: "handsfree-receiver", component: HandsfreeReceiver });
   app.slots.settingsSection({ id: "desktop", title: "Voice activation", component: DesktopSetup });
+  app.slots.settingsSection({ id: "releases", title: "Release channel", component: ReleaseSettings });
 });

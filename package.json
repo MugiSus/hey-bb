@@ -1,11 +1,18 @@
 {
   "name": "bb-plugin-wake-bb",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MugiSus/wake-bb.git"
   },
   "type": "module",
+  "scripts": {
+    "preversion": "tsc --noEmit",
+    "version": "bb plugin build",
+    "build": "bb plugin build",
+    "package:release": "node scripts/package-release.mjs",
+    "release": "node scripts/release.mjs"
+  },
   "keywords": [
     "bb-plugin",
     "voice",
@@ -36,6 +43,7 @@
     "@get-bb/plugin-sdk": "0.6.216",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
+    "fflate": "0.8.4",
     "sonner": "^1.7.4",
     "typescript": "^5.7.0"
   }

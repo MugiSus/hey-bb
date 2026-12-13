@@ -6,13 +6,29 @@ BBデスクトップを開いて「**ヘイ、ビー、ビー**」と呼びか�
 
 [BBデスクトップ](https://getbb.app/download) 0.51以降、プラグインSDK 0.6.216以降を対象としています。Windows・Linux・macOSで同じコードを使います。[BB本体の動作条件](https://github.com/get-bb/bb#use-bb)もご確認ください。Windows版とLinux版のBBはアルファ版で、ネイティブWindowsにはGit for Windowsが必要です。
 
-依存ファイル同梱版のZIPを展開し、展開された `wake-bb` フォルダを保存したい場所に置きます。その親フォルダで次のコマンドを実行し、内容を確認してインストールします。BBはこのフォルダを使い続けます。
+### 自動更新を使う場合
+
+[GitHub Releases](https://github.com/MugiSus/wake-bb/releases) に対象のタグがある場合、次のコマンドで0.2系の互換版を導入できます。リポジトリが非公開の間はBBサーバーのGitに読み取り権限が必要です。
+
+```sh
+bb plugin install "git:https://github.com/MugiSus/wake-bb.git@^0.2.1"
+```
+
+**Settings → Installed plugins → wake-bb → Automatically install patch releases** をオンにします。初期値はオフです。BBが定期的に調べた更新候補を15分ごとに確認し、現在と同じメジャー・マイナー番号で、指定範囲内の新しい安定版だけを適用します。通話中は次の機会まで待ちます。更新したプラグインにもBBへの広いアクセス権があります。
+
+`bb wake-bb updates` で自動更新の有効状態を確認できます。手動で確認する場合は `bb plugin outdated`、適用には `bb plugin update wake-bb` を使います。
+
+### ZIPで導入する場合
+
+同じリリースの `wake-bb-X.Y.Z.zip` と `SHA256SUMS` をダウンロードします。ハッシュを照合したらZIPを展開し、展開された `wake-bb` フォルダを保存したい場所に置きます。その親フォルダで次のコマンドを実行し、内容を確認してインストールします。BBはこのフォルダを使い続けます。
 
 ```sh
 bb plugin install ./wake-bb
 ```
 
-GitHubが自動生成するソースZIPには依存ファイルがありません。Gitやソースコードからの導入方法は[英語版](README.md#install)に記載しています。ToshyやBB Controller、キー割り当て、Python、録音コマンドの設定は不要です。
+ZIPやローカルフォルダ、固定タグ、ブランチから導入した場合は自動更新されません。ZIPの更新時は別のフォルダに新版を展開してその場所から再インストールできます。プラグインを削除すると設定や保存ファイルも削除されます。
+
+GitHubが自動生成するソースZIPには依存ファイルがありません。ソースコードからの導入方法は[英語版](README.md#install)に記載しています。ToshyやBB Controller、キー割り当て、Python、録音コマンドの設定は不要です。
 
 ## 初回設定
 

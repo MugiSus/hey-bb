@@ -35,6 +35,30 @@ export function useDesktop() {
   return id;
 }
 
+export function ReleaseSettings() {
+  const { values } = useSettings();
+  const [channel, setChannel] = useState<{ kind: string; tag?: string; range?: string }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(api + "/updates", { cache: "no-store", signal: controller.signal })
+      .then(response => response.ok ? response.json() : { kind: "unknown" })
+      .then(setChannel)
+      .catch(() => { if (!controller.signal.aborted) setChannel({ kind: "unknown" }); });
+    return () => controller.abort();
+  }, []);
+  if (!channel) return null;
+  return <div className="flex flex-col gap-1 text-sm">
+    <p>{channel.kind === "release"
+      ? channel.tag + " · " + channel.range + " · Auto-update " + (values?.["auto-update"] ? "on" : "off")
+      : channel.kind === "unknown" ? "Could not read the installation source."
+      : (channel.kind === "local" ? "Local folder or ZIP." : "Fixed or custom source.") +
+        " Automatic updates are inactive. Use the official Git version range for automatic patch releases."}</p>
+    <a href="https://github.com/MugiSus/wake-bb/releases" target="_blank" rel="noreferrer" className="underline">
+      GitHub Releases
+    </a>
+  </div>;
+}
+
 export function DesktopSetup() {
   const id = useDesktop();
   const { values } = useSettings();
