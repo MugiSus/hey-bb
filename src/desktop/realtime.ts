@@ -110,7 +110,7 @@ function watchConversation(channel: RTCDataChannel, options: StartOptions, signa
       }));
     }
     if (promptUpdate && event.type === "error" && event.error?.event_id === promptUpdate) {
-      console.warn("Wake BB: custom prompt update was rejected");
+      console.warn("Hey BB: custom prompt update was rejected");
     }
     if (options.confirmFarewell && event.type === "session.created" &&
         event.session?.type === "realtime" && Array.isArray(event.session.tools)) {

@@ -12,7 +12,7 @@ Use [BB Desktop](https://getbb.app/download) 0.51 or later on Linux, Windows or 
 bb plugin install "git:https://github.com/MugiSus/wake-bb.git@^0.4.0"
 ```
 
-Open **Settings → Installed plugins → Wake BB → Voice activation**. Choose **Listen on this desktop** and allow microphone access. If prompted, choose **Install Handsfree & enable**, then set up a Realtime model and OpenAI access in [Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6).
+Open **Settings → Installed plugins → Hey BB → Voice activation**. Choose **Listen on this desktop** and allow microphone access. If prompted, choose **Install Handsfree & enable**, then set up a Realtime model and OpenAI access in [Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6).
 
 For a manual install, download the plugin ZIP and checksum from [Releases](https://github.com/MugiSus/wake-bb/releases). Verify the ZIP, extract it somewhere permanent and run `bb plugin install ./wake-bb` from its parent folder. For a source checkout, run `npm ci --ignore-scripts` followed by `bb plugin install .`.
 
@@ -26,7 +26,7 @@ Wake-bb processes the wake word on your desktop. It doesn't save recordings or t
 
 ## Settings and troubleshooting
 
-Wake-started calls use your Handsfree prompt by default. For a different prompt, open **Wake BB → Wake prompt**, turn off **Use Handsfree prompt**, enter your instructions and choose **Save**. They apply to the next wake-started call.
+Wake-started calls use your Handsfree prompt by default. For a different prompt, open **Hey BB → Wake prompt**, turn off **Use Handsfree prompt**, enter your instructions and choose **Save**. They apply to the next wake-started call.
 
 Use **Wake microphone** to choose an input. If “hey bb” rarely works, lower **Detection threshold**. Raise it if calls start by accident. You can also adjust how long Handsfree waits for a reply.
 

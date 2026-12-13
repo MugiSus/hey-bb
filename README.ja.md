@@ -12,7 +12,7 @@ Linux、Windows、macOSの[BBデスクトップ](https://getbb.app/download) 0.5
 bb plugin install "git:https://github.com/MugiSus/wake-bb.git@^0.4.0"
 ```
 
-BBの **Settings → Installed plugins → Wake BB → Voice activation** を開き、**Listen on this desktop** を選んでマイクの使用を許可します。Handsfreeのインストールを求められたら **Install Handsfree & enable** を選び、[Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6) でRealtimeモデルとOpenAIの認証を設定してください。
+BBの **Settings → Installed plugins → Hey BB → Voice activation** を開き、**Listen on this desktop** を選んでマイクの使用を許可します。Handsfreeのインストールを求められたら **Install Handsfree & enable** を選び、[Handsfree](https://github.com/swairshah/bb-handsfree/tree/v0.1.6) でRealtimeモデルとOpenAIの認証を設定してください。
 
 ZIPから導入する場合は、[リリースページ](https://github.com/MugiSus/wake-bb/releases)からプラグインのZIPとチェックサムを取得します。照合してから使い続ける場所に展開し、親フォルダで `bb plugin install ./wake-bb` を実行してください。ソースから導入する場合は、リポジトリ内で `npm ci --ignore-scripts`、次に `bb plugin install .` を実行します。
 
@@ -28,7 +28,7 @@ ZIPから導入する場合は、[リリースページ](https://github.com/Mugi
 
 ## 設定とトラブルシューティング
 
-通常はHandsfreeに設定したプロンプトを使います。呼びかけて始めた通話だけ指示を変えたい場合は、**Wake BB → Wake prompt** で **Use Handsfree prompt** をオフにし、指示を書いて **Save** を押してください。次の呼びかけから適用されます。
+通常はHandsfreeに設定したプロンプトを使います。呼びかけて始めた通話だけ指示を変えたい場合は、**Hey BB → Wake prompt** で **Use Handsfree prompt** をオフにし、指示を書いて **Save** を押してください。次の呼びかけから適用されます。
 
 待機に使うマイクは **Wake microphone** で選べます。呼びかけを拾いにくいときは **Detection threshold** を下げ、誤って起動することが多いときは上げてください。次の発話を待つ時間も設定で調整できます。
 
