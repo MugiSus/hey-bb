@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { npm, releaseVersion } from "./npm.ts";
 
 const bump = process.argv[2];
-if (process.argv.length !== 3 || !["patch", "minor", "major"].includes(bump)) {
+if (process.argv.length !== 3 || !bump || !["patch", "minor", "major"].includes(bump)) {
   throw new Error("Usage: npm run release -- patch|minor|major");
 }
-function git(...args) {
+function git(...args: string[]) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 if (git("branch", "--show-current") !== "main" || git("status", "--porcelain")) {
@@ -15,11 +15,9 @@ const remote = git("ls-remote", "--exit-code", "origin", "refs/heads/main").spli
 if (remote !== git("rev-parse", "HEAD")) throw new Error("Sync main with origin before releasing.");
 
 // npm updates both version files, runs the version hooks and creates the commit and tag.
-execFileSync(process.execPath, [
-  process.env.npm_execpath, "version", bump, "--tag-version-prefix=v",
-  "--git-tag-version=true", "--ignore-scripts=false", "-m", "Release v%s",
-], { stdio: "inherit" });
-const tag = "v" + JSON.parse(readFileSync("package.json", "utf8")).version;
+npm(".", "version", bump, "--tag-version-prefix=v",
+  "--git-tag-version=true", "--ignore-scripts=false", "-m", "Release v%s");
+const tag = "v" + releaseVersion();
 if (git("rev-parse", tag + "^{commit}") !== git("rev-parse", "HEAD")) {
   throw new Error("The release tag does not match HEAD.");
 }

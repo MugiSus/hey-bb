@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { access, readFile, readdir } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createRequire, stripTypeScriptTypes } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { KeywordEntry } from "@sherpaw/kws/core";
 
 const modelFiles = [
   { name: "encoder.onnx", sha256: "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678" },
@@ -21,7 +22,7 @@ async function pluginRoot(entry: string) {
   throw new Error("Missing wake-keywords.txt");
 }
 
-function parseKeyword(text: string) {
+function parseKeyword(text: string): KeywordEntry {
   const lines = text.trim().split(/\r?\n/).filter(line => line.trim());
   let label: string | undefined;
   const matches = [];
@@ -38,11 +39,14 @@ function parseKeyword(text: string) {
   return { label: label.slice(1).replaceAll("-", " "), matches };
 }
 
-async function readAsset(name: string, path: string, expected?: string) {
+async function readAsset(name: string, path: string, expected?: string): Promise<BodyInit> {
   const data = await readFile(path);
   if (!data.length || (expected && createHash("sha256").update(data).digest("hex") !== expected)) {
     throw new Error("Invalid hey-bb file " + name);
   }
+  // BB builds app.tsx and server.ts only. Git installs skip npm hooks and
+  // devDependencies, so serve the two standalone modules using Node's parser.
+  if (path.endsWith(".ts")) return stripTypeScriptTypes(data.toString("utf8"));
   return new Uint8Array(data);
 }
 
@@ -54,7 +58,7 @@ export async function registerAssets(bb: BbPluginApi, entry: string) {
   const dist = dirname(createRequire(entry).resolve("@sherpaw/kws/core"));
   const runtime = (await readdir(dist)).find(name => /^wasm-[\w-]+\.js$/.test(name));
   if (!runtime) throw new Error("Missing @sherpaw/kws runtime");
-  const files: Array<() => Promise<Uint8Array>> = [];
+  const files: Array<() => Promise<BodyInit>> = [];
   function asset(path: string, source: string, type: string, sha256?: string) {
     const read = () => readAsset(path, source, sha256);
     files.push(read);
@@ -66,7 +70,9 @@ export async function registerAssets(bb: BbPluginApi, entry: string) {
   }
   asset("ready-chime.wav", join(root, "ready-chime.wav"), "audio/wav");
   bb.http.route("GET", "/keyword", context => context.json(keyword));
-  for (const name of ["detector.js", "microphone.js"]) asset(name, join(root, name), "text/javascript");
+  for (const name of ["detector", "microphone"]) {
+    asset(name + ".js", join(root, "src", "audio", name + ".ts"), "text/javascript");
+  }
   for (const name of ["core.js", runtime]) asset("kws/" + name, join(dist, name), "text/javascript");
   asset("kws/prebuilt/kws.wasm", join(dist, "prebuilt", "kws.wasm"), "application/wasm");
   for (const { name, sha256 } of modelFiles) {

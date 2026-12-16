@@ -1,6 +1,8 @@
 // Types and wire values shared by BB's desktop and server bundles.
 export const phases = ["starting", "listening", "paused", "blocked", "unavailable", "needs-handsfree"] as const;
 export type Phase = typeof phases[number];
+export const companionStates = ["absent", "disabled", "unavailable", "model", "sign-in", "ready"] as const;
+export type Companion = typeof companionStates[number];
 export const startupMs = 15_000;
 
 export type Wake = {

@@ -1,34 +1,6 @@
+import type { DetectorCommand, DetectorEvent } from "../audio/protocol";
 import type { Phase } from "../protocol";
 import { api } from "./api";
-
-export async function desktopId() {
-  const desktop = (window as Window & {
-    bbDesktop?: { browser?: { getTarget?: () => Promise<{ hostId: string } | null> } };
-  }).bbDesktop;
-  // A connected web browser must never acquire the desktop's microphone.
-  if (!desktop) return;
-  const target = await desktop.browser?.getTarget?.().catch(() => null);
-  if (target?.hostId) return target.hostId;
-  const key = "hey-bb:desktop-id";
-  const id = localStorage.getItem(key) ?? crypto.randomUUID();
-  localStorage.setItem(key, id);
-  return id;
-}
-
-// A desktop can advertise its capabilities without asking for permission,
-// enumerating microphones, or starting an audio context.
-export function desktopFeatures() {
-  const platform = navigator.platform;
-  return {
-    platform: /^Win/.test(platform) ? "Windows" : /^Mac/.test(platform) ? "macOS" :
-      /^Linux/.test(platform) ? "Linux" : "other",
-    mediaDevices: typeof navigator.mediaDevices?.getUserMedia === "function",
-    webAudio: typeof AudioContext !== "undefined" && typeof AudioWorkletNode !== "undefined",
-    webAssembly: typeof WebAssembly !== "undefined",
-    locks: Boolean(navigator.locks),
-    webRTC: typeof RTCPeerConnection !== "undefined",
-  };
-}
 
 async function selectInput(name: string): Promise<MediaStreamConstraints> {
   const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true };
@@ -49,74 +21,95 @@ type Options = {
   onWake: (playCue: () => void) => Promise<void>;
 };
 
-// The Web Lock is held for the lifetime of this stream, including calls.
-// Audio travels directly from the worklet to a dedicated worker.
-export async function listen({ microphone, threshold, signal, onPhase, onWake }: Options) {
-  let stream: MediaStream | undefined;
-  let context: AudioContext | undefined;
-  let worker: Worker | undefined;
-  let timeout: number | undefined;
-  const lifetime = Promise.withResolvers<void>();
-  const abort = () => lifetime.resolve();
-  const fail = (error: unknown) => lifetime.reject(error);
-  function close() {
-    window.clearTimeout(timeout);
-    stream?.getTracks().forEach(track => track.stop());
-    worker?.terminate();
-    void context?.close();
-  }
+function loadCue() {
+  const cue = new Audio(api + "/ready-chime.wav");
+  cue.preload = "auto";
+  cue.load();
+  return () => {
+    cue.currentTime = 0;
+    void cue.play().catch(error => console.warn("hey-bb recognition sound:", error));
+  };
+}
+
+// The Web Lock is held for this stream's lifetime, including Handsfree calls.
+export async function listen(options: Options) {
+  const { signal, microphone, onPhase } = options;
   signal.throwIfAborted();
+  onPhase("starting");
+  const constraints = await selectInput(microphone);
+  signal.throwIfAborted();
+  const stream = await navigator.mediaDevices.getUserMedia(constraints);
+  let audio: AudioContext | undefined;
+  try {
+    signal.throwIfAborted();
+    audio = new AudioContext();
+    const playCue = loadCue();
+    await audio.audioWorklet.addModule(api + "/microphone.js");
+    signal.throwIfAborted();
+    await runDetector(audio, stream, playCue, options);
+  } finally {
+    stream.getTracks().forEach(track => track.stop());
+    await audio?.close();
+  }
+}
+
+async function runDetector(audio: AudioContext, stream: MediaStream, playCue: () => void, options: Options) {
+  const { signal, threshold, onPhase, onWake } = options;
+  const [track] = stream.getAudioTracks();
+  if (!track || track.readyState === "ended") throw new Error("Microphone disconnected");
+  const node = new AudioWorkletNode(audio, "hey-bb-microphone", {
+    channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1],
+  });
+  const source = audio.createMediaStreamSource(stream);
+  const detector = new Worker(api + "/detector.js", { type: "module", name: "hey-bb" });
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const abort = () => resolve();
+  const fail = (message: string) => reject(new Error(message));
+  const timeout = window.setTimeout(() => fail("No audio from the desktop. Check microphone access and retry."), 45_000);
+
+  function send(command: DetectorCommand) {
+    detector.postMessage(command, command === "resume" ? [] : [command.port]);
+  }
+
+  async function handleWake() {
+    onPhase("paused");
+    source.disconnect();
+    await onWake(playCue).catch(error => console.warn("hey-bb → Handsfree:", error));
+    if (signal.aborted || !stream.active) return;
+    send("resume");
+    source.connect(node);
+    onPhase("listening");
+  }
+
   signal.addEventListener("abort", abort, { once: true });
   try {
-    onPhase("starting");
-    const constraints = await selectInput(microphone);
-    signal.throwIfAborted();
-    stream = await navigator.mediaDevices.getUserMedia(constraints);
-    signal.throwIfAborted();
-    const audio = context = new AudioContext();
-    const cue = new Audio(api + "/ready-chime.wav");
-    cue.preload = "auto";
-    cue.load();
-    function playCue() {
-      cue.currentTime = 0;
-      void cue.play().catch(error => console.warn("hey-bb recognition sound:", error));
-    }
-    await context.audioWorklet.addModule(api + "/microphone.js");
-    signal.throwIfAborted();
-    const node = new AudioWorkletNode(context, "hey-bb-microphone", {
-      channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1],
-    });
-    const source = context.createMediaStreamSource(stream);
-    const detector = worker = new Worker(api + "/detector.js", { type: "module", name: "hey-bb" });
-    detector.onerror = event => fail(new Error(event.message || "Could not load the wake detector"));
-    node.onprocessorerror = () => fail(new Error("Microphone processing stopped"));
-    stream.getAudioTracks()[0].onended = () => fail(new Error("Microphone disconnected"));
-    detector.onmessage = ({ data }) => {
+    detector.onerror = event => fail(event.message || "Could not load the wake detector");
+    node.onprocessorerror = () => fail("Microphone processing stopped");
+    track.onended = () => fail("Microphone disconnected");
+    detector.onmessage = ({ data }: MessageEvent<DetectorEvent>) => {
       if (signal.aborted) return;
-      if (data === "ready") {
-        source.connect(node).connect(audio.destination);
-      } else if (data === "listening") {
-        window.clearTimeout(timeout);
-        onPhase("listening");
-      } else if (data === "wake") {
-        onPhase("paused");
-        source.disconnect();
-        void onWake(playCue).catch(error => console.warn("hey-bb → Handsfree:", error)).finally(() => {
-          if (signal.aborted || !stream?.active) return;
-          detector.postMessage("resume");
-          source.connect(node);
+      switch (data) {
+        case "ready":
+          source.connect(node).connect(audio.destination);
+          break;
+        case "listening":
+          window.clearTimeout(timeout);
           onPhase("listening");
-        });
-      } else if (data?.error) {
-        fail(new Error(data.error));
+          break;
+        case "wake":
+          void handleWake().catch(reject);
+          break;
+        default:
+          fail(data.error);
       }
     };
-    detector.postMessage({ port: node.port, sampleRate: context.sampleRate, threshold }, [node.port]);
-    void context.resume().catch(fail);
-    timeout = window.setTimeout(() => fail(new Error("No audio from the desktop. Check microphone access and retry.")), 45_000);
-    await lifetime.promise;
+    send({ port: node.port, sampleRate: audio.sampleRate, threshold });
+    void audio.resume().catch(reject);
+    await promise;
   } finally {
     signal.removeEventListener("abort", abort);
-    close();
+    track.onended = null;
+    window.clearTimeout(timeout);
+    detector.terminate();
   }
 }

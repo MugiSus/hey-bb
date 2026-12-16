@@ -1,12 +1,12 @@
-import { labels } from "../setting-labels";
 import { useEffect, useId, useRef, useState } from "react";
-import { useSdk, useSettings } from "@get-bb/plugin-sdk/app";
-import type { Phase } from "../protocol";
-import { api, setupChannel } from "./api";
-import { desktopId } from "./listener";
+import { useSdk } from "@get-bb/plugin-sdk/app";
+import { phases, type Phase, type Companion } from "../protocol";
+import { labels } from "../setting-labels";
+import { checkHandsfree, setupChannel } from "./api";
+import { useDesktop } from "./devices";
 
 const handsfreeSource = "git:https://github.com/swairshah/bb-handsfree.git@a1cf21c64a0a27e4046d7d67f0af4d12ec33055a";
-const companionHelp = {
+const companionHelp: Record<Companion, string> = {
   absent: "Handsfree by swairshah is required. Installing v0.1.6 gives this community plugin access to BB and your computer.",
   disabled: "Handsfree is installed but disabled.",
   unavailable: "Check Handsfree in Installed plugins, then retry.",
@@ -14,7 +14,6 @@ const companionHelp = {
   "sign-in": "Sign in with Codex or set an OpenAI API key in Handsfree settings.",
   ready: "Handsfree is ready.",
 };
-type Companion = keyof typeof companionHelp;
 const phaseLabel: Record<Phase, string> = {
   starting: "Starting the local detector…",
   listening: "Listening for “hey bb” on this desktop.",
@@ -24,20 +23,6 @@ const phaseLabel: Record<Phase, string> = {
   paused: "Wake detection paused during the call.",
 };
 
-export async function checkHandsfree(): Promise<Companion> {
-  const response = await fetch(api + "/companion", { cache: "no-store", signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error("Could not check Handsfree. Check that v0.1.6 is running.");
-  return (await response.json()).state;
-}
-
-export function useDesktop() {
-  const [id, setId] = useState<string | null>();
-  useEffect(() => {
-    void desktopId().then(value => setId(value ?? null), () => setId(null));
-  }, []);
-  return id;
-}
-
 // BB 0.51 exposes steps and visibility only through the rendered controls.
 function useConfigurationInputs(listId: string) {
   const list = useRef<HTMLDataListElement>(null);
@@ -46,7 +31,7 @@ function useConfigurationInputs(listId: string) {
     if (!page) return;
     function sync(root: Element) {
       const input = (label: string) => root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
-      for (const [label, step] of [[labels.threshold, "0.01"], [labels.pause, "500"], [labels.idle, "500"]]) {
+      for (const [label, step] of [[labels.threshold, "0.01"], [labels.pause, "500"], [labels.idle, "500"]] as const) {
         const field = input(label);
         if (field) field.step = step;
       }
@@ -69,66 +54,61 @@ function useConfigurationInputs(listId: string) {
   return list;
 }
 
+function useListenerStatus(active: boolean) {
+  const [phase, setPhase] = useState<Phase>();
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    if (!active) {
+      setPhase(undefined);
+      setDevices([]);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const refresh = () => {
+      void navigator.mediaDevices?.enumerateDevices().then(items => {
+        if (!signal.aborted) setDevices(items.filter(d => d.kind === "audioinput" && d.label && d.deviceId !== "default"));
+      }).catch(() => {});
+    };
+    const channel = new BroadcastChannel(setupChannel);
+    channel.onmessage = ({ data }) => {
+      if (!phases.includes(data?.phase)) return;
+      setPhase(data.phase);
+      if (data.phase === "listening") refresh();
+    };
+    channel.postMessage("query");
+    refresh();
+    navigator.mediaDevices?.addEventListener("devicechange", refresh, { signal });
+    return () => {
+      controller.abort();
+      channel.close();
+    };
+  }, [active]);
+  return { phase, devices };
+}
+
 export function DesktopSetup() {
   const listId = useId();
   const list = useConfigurationInputs(listId);
-  return <>
-    <datalist id={listId} ref={list}><MicrophoneOptions /></datalist>
-    <DesktopActions />
-  </>;
-}
-
-function MicrophoneOptions() {
-  const { values } = useSettings();
-  const id = useDesktop();
-  const active = Boolean(id && values?.enabled && values["desktop-host-id"] === id);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  useEffect(() => {
-    if (!active || !navigator.mediaDevices) return;
-    let mounted = true;
-    const refresh = () => {
-      void navigator.mediaDevices.enumerateDevices().then(items => {
-        if (mounted) setDevices(items.filter(d => d.kind === "audioinput" && d.label && d.deviceId !== "default"));
-      }).catch(() => {});
-    };
-    refresh();
-    const channel = new BroadcastChannel(setupChannel);
-    channel.onmessage = ({ data }) => { if (data?.phase === "listening") refresh(); };
-    navigator.mediaDevices.addEventListener("devicechange", refresh);
-    return () => {
-      mounted = false;
-      channel.close();
-      navigator.mediaDevices.removeEventListener("devicechange", refresh);
-    };
-  }, [active]);
-  return active ? devices.map(d => <option key={d.deviceId} value={d.label} />) : null;
-}
-
-function DesktopActions() {
-  const id = useDesktop();
-  const { values } = useSettings();
+  const { hostId, active, selected, enabled } = useDesktop();
+  const { phase, devices } = useListenerStatus(active);
   const sdk = useSdk();
   const [companion, setCompanion] = useState<Companion>();
-  const [phase, setPhase] = useState<Phase>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const active = values?.enabled && values["desktop-host-id"] === id;
   const running = active && phase && ["starting", "listening", "paused"].includes(phase);
 
   useEffect(() => {
-    if (!id) return;
-    void checkHandsfree().then(setCompanion, error => setError(error.message));
-    const channel = new BroadcastChannel(setupChannel);
-    channel.onmessage = ({ data }) => { if (data?.phase) setPhase(data.phase); };
-    channel.postMessage("query");
-    return () => channel.close();
-  }, [id]);
-
-  if (id === null) return <p>Open these settings in the BB desktop app to choose the microphone device.</p>;
-  if (!id || !values) return null;
+    if (!hostId) return;
+    const controller = new AbortController();
+    void checkHandsfree(controller.signal).then(setCompanion, error => {
+      if (!controller.signal.aborted) setError(error.message);
+    });
+    return () => controller.abort();
+  }, [hostId]);
 
   async function setup() {
-    if (!id) return;
+    if (!hostId) return;
     setBusy(true);
     setError("");
     try {
@@ -142,9 +122,9 @@ function DesktopActions() {
         channel.postMessage("retry");
         channel.close();
       } else {
-        const moving = values?.["desktop-host-id"] && values["desktop-host-id"] !== id;
+        const moving = selected && selected !== hostId;
         await sdk.plugins.updateSettings({
-          pluginId: "hey-bb", values: { "desktop-host-id": id, enabled: true, ...(moving ? { microphone: "" } : {}) },
+          pluginId: "hey-bb", values: { "desktop-host-id": hostId, enabled: true, ...(moving ? { microphone: "" } : {}) },
         });
       }
     } catch (e) {
@@ -157,9 +137,13 @@ function DesktopActions() {
   const label = companion === "absent" ? "Install Handsfree & enable"
     : companion === "disabled" ? "Enable Handsfree & listen"
     : companion !== "ready" || active ? "Retry"
-    : values.enabled && values["desktop-host-id"] ? "Move listening to this desktop" : "Listen on this desktop";
-  return (
-    <div className="flex flex-col items-start gap-2 text-sm">
+    : enabled && selected ? "Move listening to this desktop" : "Listen on this desktop";
+  return <>
+    <datalist id={listId} ref={list}>
+      {active && devices.map(d => <option key={d.deviceId} value={d.label} />)}
+    </datalist>
+    {hostId === null && <p>Open these settings in the BB desktop app to choose the microphone device.</p>}
+    {hostId && selected !== undefined && <div className="flex flex-col items-start gap-2 text-sm">
       <p>Keep BB open. Wake detection runs locally. After “hey bb”, Handsfree sends call audio to OpenAI.</p>
       <p aria-live="polite">{active && phase ? phaseLabel[phase] : companion && companionHelp[companion]}</p>
       {active && phase === "needs-handsfree" && companion && <p>{companionHelp[companion]}</p>}
@@ -168,6 +152,6 @@ function DesktopActions() {
         className="rounded-md border px-3 py-1.5 font-medium hover:bg-muted disabled:opacity-50">
         {busy ? "Working…" : label}
       </button>}
-    </div>
-  );
+    </div>}
+  </>;
 }

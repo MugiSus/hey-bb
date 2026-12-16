@@ -1,4 +1,5 @@
 *.onnx binary
 *.wav binary
 model/tokens.txt -text
-*.js text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf

@@ -1,202 +1,110 @@
 import { startupMs, type Activity, type StopReason, type Wake } from "../protocol";
-import { clearEndIntent, hangupTool } from "./farewell";
+import { trackConversation, type ConversationEvent } from "./conversation";
+import { hangupTool } from "./farewell";
 
-type SessionEvent = {
-  type: string;
-  response_id?: string;
-  item_id?: string;
-  name?: string;
-  call_id?: string;
-  response?: {
-    id?: string;
-    status?: string;
-    output?: { type: string; name?: string; arguments?: string; content?: { type: string }[] }[];
-  };
-  session?: {
-    type?: string;
-    tools?: { name?: string }[];
-    audio?: {
-      input?: {
-        turn_detection?: { type: string; silence_duration_ms?: number } | null;
-      };
-    };
-  };
-  error?: { event_id?: string };
+type Session = {
+  type?: string;
+  tools?: { name?: string }[];
+  audio?: { input?: { turn_detection?: { type: string; silence_duration_ms?: number } | null } };
 };
+type SessionEvent =
+  | { type: "session.created" | "session.updated"; session?: Session }
+  | { type: "error"; error?: { event_id?: string } };
+type RealtimeEvent = SessionEvent | ConversationEvent |
+  { type: "response.function_call_arguments.done"; name?: string; call_id?: string };
+type StartOptions = Omit<Wake, "id" | "hostId"> & { report: (event: Activity) => void };
 
-type StartOptions = Pick<Wake, "speechPauseMs" | "idleTimeoutMs" | "confirmFarewell" | "instructions"> & {
-  report: (event: Activity) => void;
-};
-
-function readEvent(message: MessageEvent): SessionEvent | undefined {
-  if (typeof message.data !== "string") return;
+function readEvent({ data }: MessageEvent<unknown>): RealtimeEvent | undefined {
+  if (typeof data !== "string") return;
   try {
-    const event = JSON.parse(message.data);
-    if (event && typeof event.type === "string") return event;
+    const event = JSON.parse(data);
+    return typeof event?.type === "string" ? event : undefined;
   } catch {
     return;
   }
 }
 
-function speechPause(channel: RTCDataChannel, options: StartOptions, signal: AbortSignal) {
-  const updateId = crypto.randomUUID();
-  let sent = false;
-  let complete = false;
-  const timeout = window.setTimeout(() => finish(false), startupMs);
+// Keep updates separate so rejecting a custom prompt or tool cannot prevent
+// the speech pause from being applied, and vice versa.
+function configureSession(channel: RTCDataChannel, options: StartOptions, signal: AbortSignal) {
+  let promptId: string | undefined;
+  let toolId: string | undefined;
+  // undefined until sent, then an event ID, then null after a result or timeout.
+  let pauseId: string | null | undefined;
+  const timeout = window.setTimeout(() => finishPause(false), startupMs);
   signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
-  function finish(applied: boolean) {
-    complete = true;
+
+  function update(settings: Session & { instructions?: string }) {
+    const event_id = crypto.randomUUID();
+    channel.send(JSON.stringify({ type: "session.update", event_id, session: { type: "realtime", ...settings } }));
+    return event_id;
+  }
+
+  function finishPause(applied: boolean) {
     window.clearTimeout(timeout);
+    pauseId = null;
     options.report(applied ? "speech-pause-applied" : "speech-pause-unavailable");
   }
+
   return (event: SessionEvent) => {
-    if (complete) return;
-    const detection = event.session?.audio?.input?.turn_detection;
-    if (event.type === "session.created" && event.session?.type === "realtime" &&
-        detection?.type === "server_vad" && !sent) {
-      sent = true;
-      channel.send(JSON.stringify({
-        event_id: updateId, type: "session.update", session: {
-          type: "realtime",
-          audio: { input: { turn_detection: { ...detection, silence_duration_ms: options.speechPauseMs } } },
-        },
-      }));
-    } else if (sent && event.type === "session.updated" && detection?.silence_duration_ms === options.speechPauseMs) {
-      finish(true);
-    } else if (event.type === "error" && event.error?.event_id === updateId) {
-      finish(false);
+    if (event.type === "error") {
+      const id = event.error?.event_id;
+      if (!id) return;
+      if (id === promptId) console.warn("Hey BB: custom prompt update was rejected");
+      if (id === toolId) {
+        options.report("farewell-unavailable");
+        toolId = undefined;
+      }
+      if (id === pauseId) finishPause(false);
+      return;
+    }
+    const session = event.session;
+    const detection = session?.audio?.input?.turn_detection;
+    if (event.type === "session.created" && session?.type === "realtime") {
+      if (options.instructions) promptId = update({ instructions: options.instructions });
+      if (options.confirmFarewell && Array.isArray(session.tools)) {
+        toolId = update({ tools: [...session.tools, hangupTool] });
+      }
+      if (detection?.type === "server_vad" && pauseId === undefined) {
+        const turn_detection = { ...detection, silence_duration_ms: options.speechPauseMs };
+        pauseId = update({ audio: { input: { turn_detection } } });
+      }
+    } else if (event.type === "session.updated") {
+      if (pauseId && detection?.silence_duration_ms === options.speechPauseMs) finishPause(true);
+      if (toolId && session?.tools?.some(tool => tool.name === hangupTool.name)) {
+        options.report("farewell-enabled");
+        toolId = undefined;
+      }
     }
   };
 }
 
 function watchConversation(channel: RTCDataChannel, options: StartOptions, signal: AbortSignal) {
-  type IdleReason = Exclude<StopReason, "spoken-farewell">;
-  const configurePause = speechPause(channel, options, signal);
-  let currentItem: string | undefined;
-  let modelEndIntent = false;
-  let promptUpdate: string | undefined;
-  let toolUpdate: string | undefined;
-  let silence: { reason: IdleReason; deadline: number } | undefined;
-  let userTurn = 0;
-  let userSpeaking = false;
-  let response: { id: string; turn: number } | undefined;
-  let playingId: string | undefined;
-  let drainedId: string | undefined;
-  let finalAudioId: string | undefined;
-
-  function startSilence(reason: IdleReason) {
-    silence = { reason, deadline: performance.now() + options.idleTimeoutMs };
-  }
-
-  function finishReply() {
-    finalAudioId = undefined;
-    startSilence("follow-up-silence");
-    options.report("reply-finished");
-  }
-
-  channel.addEventListener("open", () => {
-    if (!userTurn) startSilence("initial-silence");
-  }, { once: true, signal });
-
+  const configure = configureSession(channel, options, signal);
+  const conversation = trackConversation(options);
+  channel.addEventListener("open", conversation.open, { once: true, signal });
   channel.addEventListener("message", message => {
     const event = readEvent(message);
     if (!event) return;
-
-    if (options.instructions && event.type === "session.created" && event.session?.type === "realtime") {
-      promptUpdate = crypto.randomUUID();
-      channel.send(JSON.stringify({
-        type: "session.update", event_id: promptUpdate,
-        session: { type: "realtime", instructions: options.instructions },
-      }));
-    }
-    if (promptUpdate && event.type === "error" && event.error?.event_id === promptUpdate) {
-      console.warn("Hey BB: custom prompt update was rejected");
-    }
-    if (options.confirmFarewell && event.type === "session.created" &&
-        event.session?.type === "realtime" && Array.isArray(event.session.tools)) {
-      toolUpdate = crypto.randomUUID();
-      channel.send(JSON.stringify({
-        type: "session.update", event_id: toolUpdate,
-        session: { type: "realtime", tools: [...event.session.tools, hangupTool] },
-      }));
-    }
-    if (toolUpdate && event.type === "session.updated" &&
-        event.session?.tools?.some(tool => tool.name === hangupTool.name)) {
-      options.report("farewell-enabled");
-      toolUpdate = undefined;
-    }
-    if (toolUpdate && event.type === "error" && event.error?.event_id === toolUpdate) {
-      options.report("farewell-unavailable");
-      toolUpdate = undefined;
-    }
-    if (options.confirmFarewell && event.type === "response.function_call_arguments.done" &&
-        event.name === hangupTool.name && event.call_id) {
-      // Handsfree handles every other tool. Acknowledge ours without asking for another reply.
-      message.stopImmediatePropagation();
-      channel.send(JSON.stringify({
-        type: "conversation.item.create",
-        item: { type: "function_call_output", call_id: event.call_id, output: "Received." },
-      }));
-      return;
-    }
-    configurePause(event);
     switch (event.type) {
-      case "input_audio_buffer.speech_started":
-        if (silence?.reason === "follow-up-silence") options.report("follow-up-detected");
-        userSpeaking = true;
-        currentItem = event.item_id;
-        modelEndIntent = false;
-        silence = undefined;
-        finalAudioId = undefined;
-        userTurn += 1;
-        break;
-      case "input_audio_buffer.speech_stopped":
-        if (!event.item_id || !currentItem || event.item_id === currentItem) userSpeaking = false;
-        break;
-      case "response.created":
-        response = event.response?.id && !userSpeaking ? { id: event.response.id, turn: userTurn } : undefined;
-        finalAudioId = undefined;
-        if (silence?.reason === "follow-up-silence") silence = undefined;
-        break;
-      case "output_audio_buffer.started":
-        playingId = event.response_id;
-        break;
-      case "response.done": {
-        const done = event.response;
-        if (!done?.id || done.id !== response?.id || !userTurn ||
-            userTurn !== response.turn || userSpeaking || done.status !== "completed") break;
-        const output = done.output ?? [];
-        const calls = output.filter(item => item.type === "function_call");
-        if (options.confirmFarewell && calls.length === 1 && calls[0].name === hangupTool.name) {
-          modelEndIntent = clearEndIntent(calls[0].arguments);
-          startSilence("follow-up-silence");
-          break;
-        }
-        if (calls.length) break;
-        const message = output.find(item => item.type === "message");
-        if (!message) break;
-        const hasAudio = playingId === done.id || message.content?.some(
-          part => part.type === "output_audio" || part.type === "audio",
-        );
-        if (hasAudio && drainedId !== done.id) finalAudioId = done.id;
-        else finishReply();
-        break;
-      }
-      case "output_audio_buffer.stopped":
-      case "output_audio_buffer.cleared":
-        if (!event.response_id) break;
-        drainedId = event.response_id;
-        if (playingId === drainedId) playingId = undefined;
-        if (!userSpeaking && finalAudioId === drainedId) finishReply();
-        else if (!userTurn && silence) startSilence("initial-silence");
-        break;
+      case "session.created":
+      case "session.updated":
+      case "error":
+        return configure(event);
+      case "response.function_call_arguments.done":
+        if (!options.confirmFarewell || event.name !== hangupTool.name || !event.call_id) return;
+        // Handsfree handles every other tool. Acknowledge ours without asking for another reply.
+        message.stopImmediatePropagation();
+        channel.send(JSON.stringify({
+          type: "conversation.item.create",
+          item: { type: "function_call_output", call_id: event.call_id, output: "Received." },
+        }));
+        return;
+      default:
+        conversation.handle(event);
     }
   }, { capture: true, signal });
-
-  return (): StopReason | undefined => {
-    if (modelEndIntent && !userSpeaking) return "spoken-farewell";
-    if (!userSpeaking && !playingId && silence && performance.now() >= silence.deadline) return silence.reason;
-  };
+  return conversation.stopReason;
 }
 
 export function startHandsfree(button: HTMLButtonElement, options: StartOptions) {

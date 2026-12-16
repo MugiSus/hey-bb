@@ -11,7 +11,7 @@ npm ci --ignore-scripts
 npm run package:release
 ```
 
-The packaging command creates a fresh production install, builds it with BB and writes `release/hey-bb-X.Y.Z.zip` and `release/SHA256SUMS`. It does not change the version, contact the Git remote or publish a release. From the output directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. On Windows compare `Get-FileHash -Algorithm SHA256` with the digest.
+Node runs [the packaging script](scripts/package-release.ts) directly. It creates a fresh production install, builds it with BB and writes `release/hey-bb-X.Y.Z.zip` and `release/SHA256SUMS`. The ZIP includes the TypeScript sources under `src/audio` for the desktop worker and worklet. Packaging does not change the version, contact the Git remote or publish a release. From the output directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. On Windows compare `Get-FileHash -Algorithm SHA256` with the digest.
 
 ## Publish
 
